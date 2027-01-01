@@ -18,7 +18,7 @@ Standing rules:
 - [x] Audit of security, debt and dependencies ([docs/audit.md](docs/audit.md)).
 - [x] Every Vencord plugin compared and classed ([docs/vencord-parity.md](docs/vencord-parity.md)).
 - [x] Access gate, build expiry and staff patches out of the desktop runtime.
-- [x] A Windows package that never replaces itself with Sunbird's build. It ran on Discord 2.0.102170 in an offline VM with every hook landed and 94 plugins on, but not yet signed in.
+- [x] A Windows package that never replaces itself with Sunbird's build. It ran on Discord 2.0.102170 in an offline VM with every hook landed and 94 plugins on, and signed in with 44.
 
 ## Stage 1: trust
 

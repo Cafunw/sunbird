@@ -2,7 +2,7 @@
 
 Measured on 2027-01-01 on a Ryzen 7 9800X3D with Windows 11. Compare a change only with a run on the same machine, and say which Discord build it was.
 
-What is not here: a signed-in client, scrolling and frame times, voice, and anything over days of use. Those need the live tests against Microcord ([ROADMAP.md](../ROADMAP.md), stage 2).
+What is not here: scrolling and frame times, voice, and anything over days of use. Those need the live tests against Microcord ([ROADMAP.md](../ROADMAP.md), stage 2).
 
 ## In the real client
 
@@ -23,6 +23,19 @@ Discord Phoenix 2.0.102170 in Windows Sandbox (8 CPUs, 4 GiB), with no network a
 - **The first start on a Discord build is slow**, because the locators read the 569 MB executable. It took 15 to 31 s over four runs, two of them not in the table, during which no window shows. The result is saved, so it comes once per Discord or Sunbird update. The difference between upstream and this fork is within that spread: the fork removed locators and added none.
 - **All 94 plugins that support Windows cost about 120 MB more.** They all started and reported no error, without an account to work on.
 - Every hook landed: 93 of 93 here and 97 of 97 upstream. The four missing ones are those this fork removed on purpose (`access_gate`, `notification_gate`, `build_expiry`, `staff`).
+
+## Signed in
+
+The same Discord build on the owner's own account and Windows, at commit `3d426b99`. One run per row, each read a minute after the window showed, so small differences are noise.
+
+| Start | Window after | Private memory | Working set | CPU time |
+|---|---|---|---|---|
+| Discord alone | 1.6 s | 209 MB | 302 MB | 8.3 s |
+| This fork, first start | 19.8 s | not read at a minute | | |
+| This fork, later start | 2.6 s | 201 MB | 324 MB | 11.2 s |
+| This fork, 44 plugins on | 4.0 s | 253 MB | 332 MB | 9.9 s |
+
+All 91 hooks landed, and the 44 plugins, none of which may write to the account or reach the web, started without an error. Discord did not crash in about six minutes with the mod. What the plugins draw was not looked at.
 
 ## Plugins
 
