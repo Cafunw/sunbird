@@ -677,7 +677,6 @@ enum Action {
    /// The catalog's Hide Installed tick box, with what a press sets.
    SetCatalogInstalled(Installed),
    OpenPlugin(String),
-   ToggleStaff,
    ToggleDeveloperMode,
    SetStartupSetting(fn(&mut crate::config::LauncherConfig, bool)),
    SetTrayIcon,
@@ -790,7 +789,6 @@ unsafe fn switch_callback(
          return;
       };
       match action {
-         Action::ToggleStaff => phoenix_runtime::set_staff_enabled(on),
          Action::ToggleDeveloperMode => {
             if on {
                general::confirm_developer_mode();

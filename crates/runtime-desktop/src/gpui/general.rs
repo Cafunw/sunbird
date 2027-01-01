@@ -63,21 +63,9 @@ fn heading(b: &Builder, mut root: RawDiv, title: &str) -> RawDiv {
    root
 }
 
-/// Discord's staff switches, Sunbird's developer mode, and the runtime
-/// controls.
+/// Sunbird's developer mode and the runtime controls.
 fn developer_card(b: &Builder) -> RawDiv {
    let mut dev_card = b.card(12.0, 16.0, 8.0, 0.20);
-   dev_card = b.push_div(
-      dev_card,
-      b.switch_row(
-         "sunbird-staff-unlock",
-         "Staff Unlock",
-         Some("Unlock Discord staff-only settings, experiments, and internal developer menus."),
-         phoenix_runtime::staff_enabled(),
-         Action::ToggleStaff,
-      ),
-   );
-   dev_card = b.push_div(dev_card, b.divider());
    dev_card = b.push_div(
       dev_card,
       b.switch_row(

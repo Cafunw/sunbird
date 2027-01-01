@@ -1,4 +1,4 @@
-//! phoenix on Desktop Phoenix: the access gate, the HTTP transport hooks, the
+//! phoenix on Desktop Phoenix: the HTTP transport hooks, the
 //! Sunbird pages in User Settings, message accessories, member list
 //! decorations and the tray.
 
@@ -140,7 +140,6 @@ mod sidebar;
 mod slider;
 mod sound_volume;
 mod spotify;
-mod staff;
 #[cfg(windows)]
 mod start_minimized;
 mod sticker;
@@ -553,10 +552,9 @@ static PREPARED: Mutex<Option<(Image<'static>, &'static GatewayRegistry)>> = Mut
 /// loader lock, since indexing joins threads) or the constructor on Linux and
 /// macOS, before its own code runs.
 ///
-/// Desktop Phoenix settles on the access gate in its first frames and stops
-/// reading the gateway registry and HTTP vtables once started, so hooks swapped
-/// later from [`start`]'s thread never run. [`start`] picks up what this
-/// hooked.
+/// Desktop Phoenix stops reading the gateway registry and HTTP vtables once
+/// started, so hooks swapped later from [`start`]'s thread never run. [`start`]
+/// picks up what this hooked.
 #[expect(clippy::too_many_lines, reason = "one line per feature, in install order")]
 pub fn prepare(home: &Path) -> Result<(), Error> {
    use health::{
@@ -572,16 +570,10 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    let ix = located::LazyIndex::new(&image);
    located::prefetch(&ix);
    discord_version::read_date(&ix);
-   critical("access_gate", open_access_gate(&image, &ix));
-   open_gate_extras(&image, &ix);
-   match config::read(home) {
-      Some(config) if config.patch_build_expiry => {
-         feature("build_expiry", || remove_build_expiry(&image, &ix));
-      },
-      Some(_) => {},
-      None => log::warn!(
-         "launcher.conf exists but cannot be read, leaving build expiry as shipped"
-      ),
+   // Linux's webviews have no frame to order under.
+   #[cfg(target_os = "macos")]
+   if !X86_CODE {
+      feature("webview_pages", || keep_pages_over_frame(&image, &ix));
    }
    settings::install(&image, &ix);
    critical(
@@ -597,7 +589,6 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    );
    #[cfg(windows)]
    feature("restart", || restart::install(&image));
-   feature("staff", || staff::prepare(&ix));
    #[cfg(windows)]
    modal::install_redraw(&ix);
    #[cfg(any(x86_desktop, target_os = "macos"))]
@@ -815,24 +806,12 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    Ok(())
 }
 
-/// Opens the access gate for testing Discord without the plugin runtime.
-pub fn open_gate_only(home: &Path) -> Result<(), Error> {
+/// Leaves Discord as it ships, except that its own restarts on Windows go
+/// through the launcher again.
+pub fn without_runtime() -> Result<(), Error> {
    phoenix_runtime::set_platform(&Desktop);
-   let image = phoenix_runtime::target()?;
-   let ix = located::LazyIndex::new(&image);
-   let _ = open_access_gate(&image, &ix);
-   open_gate_extras(&image, &ix);
-   match config::read(home) {
-      Some(config) if config.patch_build_expiry => {
-         remove_build_expiry(&image, &ix);
-      },
-      Some(_) => {},
-      None => log::warn!(
-         "launcher.conf exists but cannot be read, leaving build expiry as shipped"
-      ),
-   }
    #[cfg(windows)]
-   restart::install(&image);
+   restart::install(&phoenix_runtime::target()?);
    Ok(())
 }
 
@@ -869,83 +848,6 @@ pub fn start(home: PathBuf, bundled: Vec<Plugin>) -> Result<Started, Error> {
       recovery::start();
    }
    started
-}
-
-/// Desktop Phoenix shows "This app isn't available for your account" from
-/// `libdiscord_ops_surfaces::client_access::ClientAccessGate`, and blocks the
-/// login on it. One function reads it (1 blocked, 2 no gate, also what a
-/// missing value reads as), and the gate is only considered while it is not 2:
-/// its small caller is `signed_in && access(..) != 2`. This makes it return 2.
-/// Discord settles on the gate within its first frames, so the loader calls
-/// this from `DllMain` or the constructor, before Discord's own code.
-fn open_access_gate(
-   image: &Image<'static>,
-   ix: &crate::located::LazyIndex<'_>,
-) -> Result<(), String> {
-   /// `mov al, 2; ret`
-   const ALLOWED: [u8; 3] = [0xB0, 0x02, 0xC3];
-
-   let allowed = if X86_CODE {
-      &ALLOWED[..]
-   } else {
-      &phoenix_sigs::locate::NO_GATE[..]
-   };
-   let access = located::ACCESS_GATE
-      .get(ix)
-      .inspect_err(|err| log::warn!("access gate: {err}, leaving it"))?;
-   // SAFETY: Discord's own code, written from `DllMain` or the constructor
-   // before it runs.
-   match unsafe { image.write_code(access, allowed) } {
-      Ok(()) => {
-         log::info!("access gate: open");
-         Ok(())
-      },
-      Err(err) => {
-         log::error!("access gate: {err}");
-         Err(err.to_string())
-      },
-   }
-}
-
-/// What opens beside the gate: message alerts a gated client drops, and on
-/// macOS the webview stacking hCaptcha needs.
-fn open_gate_extras(image: &Image<'static>, ix: &located::LazyIndex<'_>) {
-   health::feature("notification_gate", || close_enforced(image, ix));
-   // Linux's webviews have no frame to order under.
-   #[cfg(target_os = "macos")]
-   if !X86_CODE {
-      health::feature("webview_pages", || keep_pages_over_frame(image, ix));
-   }
-}
-
-/// Makes `client_access::enforced` answer false, so no check drops message
-/// alerts for a gated account, notifications and their sounds included.
-/// Builds that inline it get each inlined test's branch rewritten instead.
-fn close_enforced(image: &Image<'static>, ix: &located::LazyIndex<'_>) {
-   use phoenix_sigs::locate::{RETURN_FALSE, X86_RETURN_FALSE, apply_all};
-   let answer: &[u8] = if X86_CODE { &X86_RETURN_FALSE } else { &RETURN_FALSE };
-   let enforced = located::get("locate::access_enforced", || {
-      phoenix_sigs::locate::access_enforced(ix).map(|func| func.start)
-   });
-   let written = enforced.map_or_else(
-      |_| {
-         located::get("locate::access_enforced_inline", || {
-            phoenix_sigs::locate::access_enforced_inline(ix)
-         })
-         .map_err(|err| format!("{err}, message alerts stay off"))
-         // SAFETY: each patch rewrites one branch, and a thread at it takes
-         // either path, both of which Discord runs.
-         .and_then(|patches| {
-            unsafe { apply_all(image, &patches, true) }.map_err(|err| err.to_string())
-         })
-      },
-      // SAFETY: as for the access function in `open_access_gate`.
-      |at| unsafe { image.write_code(at, answer) }.map_err(|err| err.to_string()),
-   );
-   match written {
-      Ok(()) => log::info!("access gate: not enforced, message alerts are on"),
-      Err(err) => log::warn!("access gate: {err}"),
-   }
 }
 
 /// Keeps macOS embedded webviews above `GPUIView` so mouse clicks reach
@@ -1006,33 +908,6 @@ fn route_direct_calls(image: &Image<'static>) {
       "desktop: {hooked} of {} gateway handlers hooked for direct calls",
       handlers.len()
    );
-}
-
-/// Rewrites `build_expiry`'s state functions to their own "not expiring" path,
-/// so a build past its 14-day window keeps connecting instead of dropping the
-/// gateway, showing expiry banners, or blocking on "Build expired".
-fn remove_build_expiry(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
-   let found = match located::BUILD_EXPIRY.get(ix) {
-      Ok(found) => found,
-      Err(err) => {
-         log::warn!("build expiry: {err}, leaving it");
-         return;
-      },
-   };
-   for entry in found {
-      // The function's own "not expiring" tail, which reads nothing relative to
-      // where it runs.
-      let Some(never) = image.read(entry.tail, entry.len).map(<[u8]>::to_vec) else {
-         log::warn!("build expiry: the tail at {:#x} is not mapped, leaving it", entry.tail);
-         continue;
-      };
-      // SAFETY: Discord's own code, written from `DllMain` or the constructor
-      // before it runs.
-      match unsafe { image.write_code(entry.state, &never) } {
-         Ok(()) => log::info!("build expiry: off ({:#x})", entry.state),
-         Err(err) => log::error!("build expiry: {err}"),
-      }
-   }
 }
 
 impl Platform for Desktop {
@@ -1895,15 +1770,10 @@ impl Platform for Desktop {
       js::unload(ctx, plugin);
    }
 
-   fn staff(&self, image: &'static Image<'static>) {
-      staff::start(image);
-   }
+   fn staff(&self, _image: &'static Image<'static>) {}
 
    fn gateway(&self, store: *mut c_void) {
       clients::note_store(store.addr());
-      // SAFETY: every registry handler takes the store state first, and this
-      // runs inside one.
-      unsafe { staff::apply(store) };
    }
 
    fn deliver(&self, event: &str, data: &str, expires: Instant) {

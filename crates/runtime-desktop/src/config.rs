@@ -61,9 +61,6 @@ pub struct LauncherConfig {
    pub auto_update:        bool,
    /// Check themes installed from HTTPS links at startup.
    pub update_themes:      bool,
-   /// The loader rewrites `build_expiry`'s state so the build never reads
-   /// as expired. On by default; an alpha install outlives its build stamp.
-   pub patch_build_expiry: bool,
    /// Unlocks unsupported developer tools (like installing any Discord build
    /// from manifests on Windows) and marks `/debug` reports accordingly.
    pub developer_mode:     bool,
@@ -85,7 +82,6 @@ impl Default for LauncherConfig {
          start_minimized:    false,
          auto_update:        true,
          update_themes:      false,
-         patch_build_expiry: true,
          developer_mode:     false,
          tray_icon:          true,
          wide_composer:      false,
@@ -123,7 +119,6 @@ impl LauncherConfig {
             "start_minimized" => config.start_minimized = value,
             "auto_update" => config.auto_update = value,
             "update_themes" => config.update_themes = value,
-            "patch_build_expiry" => config.patch_build_expiry = value,
             "developer_mode" => config.developer_mode = value,
             "tray_icon" => config.tray_icon = value,
             "wide_composer" => config.wide_composer = value,
@@ -136,13 +131,12 @@ impl LauncherConfig {
    #[must_use]
    pub fn render(self) -> String {
       let mut text = format!(
-         "onboarded={}\nauto_start={}\nstart_minimized={}\nauto_update={}\nupdate_themes={}\npatch_build_expiry={}\ndeveloper_mode={}\ntray_icon={}\nwide_composer={}\n",
+         "onboarded={}\nauto_start={}\nstart_minimized={}\nauto_update={}\nupdate_themes={}\ndeveloper_mode={}\ntray_icon={}\nwide_composer={}\n",
          self.onboarded,
          self.auto_start,
          self.start_minimized,
          self.auto_update,
          self.update_themes,
-         self.patch_build_expiry,
          self.developer_mode,
          self.tray_icon,
          self.wide_composer
@@ -166,20 +160,6 @@ impl LauncherConfig {
 
 fn path() -> Option<PathBuf> {
    phoenix_runtime::state().map(|state| state.home.join("launcher.conf"))
-}
-
-/// The config in `home`, for the startup paths that run before the runtime's
-/// state exists: the defaults when no config exists yet, `None` when one
-/// exists but cannot be read.
-#[must_use]
-pub fn read(home: &std::path::Path) -> Option<LauncherConfig> {
-   match std::fs::read_to_string(home.join("launcher.conf")) {
-      Ok(text) => Some(LauncherConfig::parse(&text)),
-      Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-         Some(LauncherConfig::default())
-      },
-      Err(_) => None,
-   }
 }
 
 /// The file as last read or written, since the settings page reads it every
@@ -351,7 +331,6 @@ mod tests {
             && !defaults.start_minimized
             && defaults.auto_update
             && !defaults.update_themes
-            && defaults.patch_build_expiry
             && !defaults.developer_mode
             && defaults.tray_icon
             && !defaults.wide_composer
@@ -368,7 +347,6 @@ mod tests {
          start_minimized:    true,
          auto_update:        false,
          update_themes:      true,
-         patch_build_expiry: false,
          developer_mode:     true,
          tray_icon:          false,
          wide_composer:      true,
