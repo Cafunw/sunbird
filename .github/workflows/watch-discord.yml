@@ -1,0 +1,118 @@
+name: watch-discord
+# Runs every locator on each new Windows build of Discord, on all three channels, so a build that
+# breaks Sunbird is known while it is still on Canary or PTB. A build that loses locators fails the
+# run, which GitHub mails to the repository's owner, and the run's summary lists them. Each build is
+# checked once per version of the locators. The marker for that is a cache entry, which GitHub drops
+# after a week, so a broken build that is still the newest then is reported again.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      again:
+        description: Check the newest builds even if they were checked already
+        type: boolean
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: watch-discord
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: 1.101.0
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      builds: ${{ steps.list.outputs.builds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGAIN: ${{ inputs.again }}
+        run: |
+          locators=$(git rev-parse HEAD:crates/sigs HEAD:crates/sigscan HEAD:crates/hook | sha256sum | cut -c1-12)
+          checked=$(gh cache list --limit 100 --key discord-checked- --json key --jq '.[].key')
+          # ci.yml checks the pinned build.
+          pinned=$(jq -r '.distros["windows-x86_64"].sha256' web/discord.json)
+          builds='[]'
+          for channel in stable ptb canary; do
+            build=$(
+              curl -fsS --retry 3 "https://discord.com/api/updates/distributions/phoenix/manifests/latest?channel=$channel&platform=win&arch=x64" |
+                jq -c --arg channel "$channel" --arg locators "$locators" '.full
+                  | {$channel, version: (.host_version | map(tonumber | tostring) | join(".")), url, sha256: .package_sha256}
+                  | .key = "discord-checked-\($locators)-\(.sha256[:16])"'
+            )
+            key=$(jq -r .key <<< "$build")
+            echo "$channel: $(jq -r .version <<< "$build") ($key)"
+            if [ "$(jq -r .sha256 <<< "$build")" = "$pinned" ]; then
+              echo "  the pinned build"
+            elif [ "$AGAIN" != true ] && grep -qxF "$key" <<< "$checked"; then
+              echo "  checked already"
+            else
+              builds=$(jq -c --argjson build "$build" '. + [$build] | unique_by(.sha256)' <<< "$builds")
+            fi
+          done
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
+  check:
+    needs: list
+    if: needs.list.outputs.builds != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJson(needs.list.outputs.builds) }}
+    name: ${{ matrix.build.channel }} ${{ matrix.build.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CHANNEL: ${{ matrix.build.channel }}
+      VERSION: ${{ matrix.build.version }}
+      URL: ${{ matrix.build.url }}
+      SHA256: ${{ matrix.build.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: watch-discord
+      - run: sudo apt-get install -y --no-install-recommends brotli
+      - run: cargo build --locked --release -p sigscan
+      - run: echo "DISCORD=$(scripts/fetch-discord.sh "$RUNNER_TEMP/discord" "$URL" "$SHA256")" >> "$GITHUB_ENV"
+      - id: check
+        run: |
+          target/release/sigscan "$DISCORD" check > report.txt || true
+          found=$(grep -c '^ok ' report.txt || true)
+          missed=$(grep -c '^MISS ' report.txt || true)
+          # Neither means it read no locator at all, which is no answer.
+          [ $((found + missed)) -gt 0 ]
+          echo "missed=$missed" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Discord $VERSION ($CHANNEL, Windows)"
+            if [ "$missed" -eq 0 ]; then
+              echo "All $found locators were found."
+            else
+              echo "**$missed of $((found + missed)) locators were not found.** What relies on them stays off on this build."
+              echo '```'
+              grep '^MISS ' report.txt | cut -c7-
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$VERSION" > checked.txt
+      # A rerun on purpose finds the marker there already, which is only a warning.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: checked.txt
+          key: ${{ matrix.build.key }}
+      - if: steps.check.outputs.missed != '0'
+        env:
+          MISSED: ${{ steps.check.outputs.missed }}
+        run: |
+          echo "::error title=Discord $VERSION ($CHANNEL) breaks Sunbird::$MISSED locators were not found. The run's summary lists them."
+          exit 1
