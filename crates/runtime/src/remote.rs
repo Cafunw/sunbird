@@ -388,23 +388,16 @@ pub fn dashboard_url() -> String {
    }
 }
 
-/// 128 bits from std's OS-seeded `SipHash` keys, so no RNG crate is needed.
+/// 128 bits from the OS's random source.
+///
+/// # Panics
+///
+/// When the OS has none to give, which no supported one does once it runs apps.
 #[must_use]
 pub fn random_token() -> String {
-   use std::{
-      fmt::Write as _,
-      hash::{
-         BuildHasher,
-         Hasher,
-      },
-   };
-   let state = std::hash::RandomState::new();
-   (0u64..2).fold(String::with_capacity(32), |mut out, at| {
-      let mut hasher = state.build_hasher();
-      hasher.write_u64(at);
-      let _ = write!(out, "{:016x}", hasher.finish());
-      out
-   })
+   let mut token = [0; 16];
+   getrandom::fill(&mut token).expect("the OS gives random bytes");
+   crate::hex(&token)
 }
 
 /// Compares in time independent of where the first difference is.

@@ -794,6 +794,9 @@ unsafe fn switch_callback(
                general::confirm_developer_mode();
             } else {
                crate::config::update(|config| config.developer_mode = false);
+               if std::env::var_os("SUNBIRD_DEVTOOLS").is_none() {
+                  phoenix_runtime::remote::set_flag(false);
+               }
                std::thread::spawn(crate::config::save_or_report);
                log::info!("sunbird developer mode disabled");
             }

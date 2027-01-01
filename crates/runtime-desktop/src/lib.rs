@@ -1807,12 +1807,9 @@ impl Platform for Desktop {
             )),
          );
       } else {
-         let ready_body = format!(
-            "Open User Settings -> Sunbird, or press {} for DevTools",
-            phoenix_ui_desktop::DEVTOOLS_SHORTCUT
-         );
-         if phoenix_runtime::first_time("ready-notice", &ready_body) {
-            phoenix_ui_desktop::notify("Sunbird ready", Some(&ready_body));
+         let ready_body = "Plugins and themes are in User Settings -> Sunbird";
+         if phoenix_runtime::first_time("ready-notice", ready_body) {
+            phoenix_ui_desktop::notify("Sunbird ready", Some(ready_body));
          }
       }
       std::thread::spawn(discord_version::check);
@@ -2475,10 +2472,17 @@ fn input(body: &[u8]) -> remote::Reply {
 /// Opens a native choose or sheet dialog for the dashboard and blocks this
 /// request's thread until it is answered.
 /// Starts the debug shell if it isn't running and returns the `DevTools` URL.
-fn start_shell() -> String {
+///
+/// It runs JavaScript with the user's Discord session, so it stays shut until
+/// they turn on Developer Mode, or start Discord with `SUNBIRD_DEVTOOLS` set.
+fn start_shell() -> Option<String> {
+   if !config::load().developer_mode && std::env::var_os("SUNBIRD_DEVTOOLS").is_none() {
+      phoenix_ui_desktop::toast("DevTools needs Developer Mode, in User Settings -> Sunbird");
+      return None;
+   }
    remote::set_flag(true);
    remote::ensure_started();
-   remote::dashboard_url()
+   Some(remote::dashboard_url())
 }
 
 /// The debug shell's `/gpui/actions`: `GET` lists Discord's unit actions, and

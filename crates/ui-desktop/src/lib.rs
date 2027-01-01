@@ -51,8 +51,8 @@ pub enum Error {
 /// Configuration and runtime callbacks for the desktop system tray.
 pub struct TrayConfig {
    /// Starts the debug shell if it isn't running and returns the `DevTools`
-   /// URL.
-   pub devtools_url:     Arc<dyn Fn() -> String + Send + Sync>,
+   /// URL, or tells the user why it doesn't.
+   pub devtools_url:     Arc<dyn Fn() -> Option<String> + Send + Sync>,
    pub plugins_dir:      PathBuf,
    pub on_reload_all:    Option<Arc<dyn Fn() + Send + Sync>>,
    pub on_check_updates: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -145,7 +145,10 @@ impl TrayAction {
             }
          },
          Self::CopyUrl => {
-            match copy(&(config.devtools_url)()) {
+            let Some(url) = (config.devtools_url)() else {
+               return;
+            };
+            match copy(&url) {
                Ok(()) => Os::notify("Sunbird", "Copied DevTools URL"),
                Err(err) => log::warn!("tray: could not copy the DevTools URL: {err}"),
             }
@@ -444,7 +447,9 @@ fn dispatch_once(name: &str, busy: &'static AtomicBool, work: impl FnOnce() + Se
 pub fn open_devtools() {
    let Some(config) = config() else { return };
    let open = || {
-      let url = (config.devtools_url)();
+      let Some(url) = (config.devtools_url)() else {
+         return;
+      };
       #[cfg(windows)]
       let result = validate_url(&url).and_then(|()| windows::shell_open(&url));
       #[cfg(not(windows))]

@@ -264,18 +264,27 @@ mod tests {
    }
 
    #[test]
-   fn only_the_ad_filter_is_available_on_mobile() {
-      for name in ["youtube-embed-ads", "youtube-embed-unblock"] {
-         let tweak = name.parse::<Tweak>().unwrap();
-         for os in ["windows", "linux"] {
-            assert!(tweak.check_desktop((os, "x86_64")).is_ok());
-            assert!(tweak.check_desktop((os, "aarch64")).is_err());
-         }
-         for os in ["macos", "android", "ios"] {
-            assert!(tweak.check_desktop((os, "x86_64")).is_err());
-            assert!(tweak.check_desktop((os, "aarch64")).is_err());
-         }
-         assert_eq!(MobileTweak::try_from(tweak).is_ok(), name == "youtube-embed-ads");
+   fn the_youtube_ad_filter_reaches_x64_desktops_and_phones() {
+      let tweak = "youtube-embed-ads".parse::<Tweak>().unwrap();
+      for os in ["windows", "linux"] {
+         assert!(tweak.check_desktop((os, "x86_64")).is_ok());
+         assert!(tweak.check_desktop((os, "aarch64")).is_err());
+      }
+      for os in ["macos", "android", "ios"] {
+         assert!(tweak.check_desktop((os, "x86_64")).is_err());
+         assert!(tweak.check_desktop((os, "aarch64")).is_err());
+      }
+      assert!(MobileTweak::try_from(tweak).is_ok());
+   }
+
+   #[test]
+   fn nothing_stands_in_for_paid_or_blocked_access() {
+      for name in [
+         "spotify-free-listen-along",
+         "unlock-stream-quality",
+         "youtube-embed-unblock",
+      ] {
+         assert!(name.parse::<Tweak>().is_err(), "{name}");
       }
    }
 

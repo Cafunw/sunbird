@@ -209,7 +209,7 @@ The settings appear on the plugin's page in Sunbird Settings. Read them where yo
 
 **2. Install it.** On desktop, open Settings → Sunbird → Plugins and press **+ File** to pick `word-count.js`, or **+ URL** for an HTTPS link to one (a GitHub file or a gist works too). On a phone, paste the link into the install field on the plugins page. The plugin starts right away, and its page lists its settings and what it can reach.
 
-**3. Change it.** The plugin's page has **Edit Code**, which opens its source in an editor; **Save & Reload** runs the new version at once. Press Ctrl+Shift+X (Cmd+Shift+X on macOS) for Sunbird DevTools: its Console shows what `phoenix.log` writes and your plugin's errors, and the prompt at the bottom runs JavaScript in the same runtime, so a call like `Object.keys(phoenix)` or `phoenix.commands.list()` can be tried before it goes in a plugin. The prompt runs with your Discord session, like the plugin does.
+**3. Change it.** The plugin's page has **Edit Code**, which opens its source in an editor; **Save & Reload** runs the new version at once. Turn on Developer Mode in Settings → Sunbird, then press Ctrl+Shift+X (Cmd+Shift+X on macOS) for Sunbird DevTools: its Console shows what `phoenix.log` writes and your plugin's errors, and the prompt at the bottom runs JavaScript in the same runtime, so a call like `Object.keys(phoenix)` or `phoenix.commands.list()` can be tried before it goes in a plugin. The prompt runs with your Discord session, like the plugin does.
 
 **4. Get types.** Download [`crates/runtime/phoenix.d.ts`](crates/runtime/phoenix.d.ts) next to your file and add two lines under the header, so an editor such as VS Code checks every `phoenix` call as you type:
 

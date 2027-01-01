@@ -72,8 +72,8 @@ fn developer_card(b: &Builder) -> RawDiv {
          "sunbird-developer-mode",
          "Developer Mode",
          Some(
-            "Unlock unsupported options such as installing any Windows Discord build from \
-             manifests. You will not receive support while this is enabled.",
+            "Unlock DevTools and unsupported options such as installing any Windows Discord build \
+             from manifests. You will not receive support while this is enabled.",
          ),
          crate::config::load().developer_mode,
          Action::ToggleDeveloperMode,
@@ -86,7 +86,7 @@ fn developer_card(b: &Builder) -> RawDiv {
          "sunbird-open-devtools",
          "Runtime Console & DevTools",
          &format!(
-            "Evaluate JavaScript in QuickJS and view live runtime logs ({}).",
+            "Evaluate JavaScript in QuickJS and view live runtime logs ({}). Needs Developer Mode.",
             phoenix_ui_desktop::DEVTOOLS_SHORTCUT
          ),
          "Open DevTools",
@@ -434,8 +434,9 @@ pub(super) fn confirm_developer_mode() {
             title: Some("No support while enabled".to_owned()),
             text:  "Developer Mode unlocks unsupported tools such as installing unverified or \
                     older Discord builds from manifests. Builds installed this way can break \
-                    Sunbird patches or crash Discord.\n\nYou will not receive support while \
-                    Developer Mode is enabled."
+                    Sunbird patches or crash Discord.\n\nIt also unlocks DevTools, which runs \
+                    code with your Discord session. Never paste code there that someone sent \
+                    you.\n\nYou will not receive support while Developer Mode is enabled."
                .to_owned(),
          },
          ModalSection::Footer(vec![ModalButton {
