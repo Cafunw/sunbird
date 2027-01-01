@@ -6,9 +6,11 @@ Where it goes is in [ROADMAP.md](../ROADMAP.md), what was found in the code in [
 
 ## What is different
 
-- The desktop runtime leaves Discord's access gate, build expiry and staff flag alone. An account or a build Discord refuses stays refused.
+- The desktop runtime leaves Discord's access gate, build expiry and staff flag alone. An account or a build Discord refuses stays refused. Nothing stands in for Nitro, server boosts or Spotify Premium.
+- DevTools needs Developer Mode, in Settings, Sunbird.
 - `phoenix-inject.exe` with a `phoenix.dll` beside it starts Discord with that DLL. It installs nothing and never updates the loader, so a new version is downloaded by hand.
-- Updates have to be signed with this fork's key ([releasing.md](releasing.md)), which does not exist yet. Until then a launcher without a `phoenix.dll` beside it refuses to install, and the plugin catalog, plugin updates and `discord.json` come from Sunbird's site. Plugin updates wait for a click instead of applying on their own.
+- Updates, the plugin catalog and `discord.json` come from this repository's releases, and only files signed with this fork's key are taken ([releasing.md](releasing.md)). Until the first release is out, the catalog and update checks fail, and plugins are added from their `.wasm` files. Plugins from Sunbird's registry or from a repository you add still work, and their updates wait for a click.
+- A build made without the key (`keys/update.pub`) takes no loader and no launcher, and reads Sunbird's site for the catalog and plugin updates.
 - A plugin may use 128 MiB of memory. One that asks for more stops alone.
 - Nothing is published for Android or iOS.
 

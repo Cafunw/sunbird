@@ -108,7 +108,7 @@ This fork does not get around access restrictions or paid features.
 | Vencord plugin | Why |
 |---|---|
 | Experiments | opens features Discord limits to staff and test groups |
-| FakeNitro | stands in for paid features. Sunbird's registry has one, which this fork does not package |
+| FakeNitro | stands in for paid features. Sunbird's registry has one, and this fork's host refuses the unlocks it asks for |
 | PermissionFreeWill | removes the client's guard on permission edits |
 | ShowHiddenChannels | lists channels a server hides from the user |
 | ShowHiddenThings | shows moderator-only views without the permission |
@@ -148,7 +148,7 @@ This fork does not get around access restrictions or paid features.
 | AnonymiseFileNames | anonymise-file-names |
 | AutoDNDWhilePlaying | auto-dnd-while-playing |
 | BetterFolders | better-folders |
-| BetterYouTubeEmbeds | better-youtube-embeds (see the audit, finding 6) |
+| BetterYouTubeEmbeds | better-youtube-embeds, for the ads only |
 | BiggerStreamPreview | bigger-stream-preview |
 | BlurNSFW | blur-nsfw |
 | CallTimer | call-timer |
@@ -206,7 +206,7 @@ This fork does not get around access restrictions or paid features.
 | ShowTimeoutDuration | show-timeout-duration |
 | SilentMessageToggle | silent-message-toggle |
 | SilentTyping | silent-typing |
-| SpotifyCrack | spotify-tweaks (its Free Listen Along: see the audit, finding 6) |
+| SpotifyCrack | spotify-tweaks, without Listen Along on a free account |
 | SuperReactionTweaks | always-super, without the limit on how many play at once |
 | TextReplace | text-replace |
 | ThemeAttributes | built in: element rules (docs/element-rules.md) |

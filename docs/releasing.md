@@ -2,17 +2,16 @@
 
 Installed copies update from this repository's GitHub releases and take only files that `SHA256SUMS` lists, once its signature in `SHA256SUMS.minisig` fits the public key built into them. The secret key signs on the owner's own machine and never goes to GitHub, CI or any other server.
 
-No key exists yet, so builds are made without one. Such a build takes no loader and no launcher from anywhere, and offers plugin updates from Sunbird's site without applying them by itself.
+## The key
 
-## Once: make the key
+`keys/update.pub` is the public half, and `scripts/package-windows.ps1` builds it into the binaries. The secret half was made on 2027-01-01 at `%USERPROFILE%\.rsign\sunbird-fork.key`, **without a password**: whoever can read that file can sign. Give it a password, which the command below asks for, and keep a copy of the file and the password offline.
 
 ```powershell
-cargo install rsign2 --locked
-New-Item -ItemType Directory -Force keys | Out-Null
-rsign generate -E -p keys\update.pub -s "$HOME\.rsign\sunbird-fork.key" -c "sunbird fork update key"
+winget install jedisct1.minisign
+minisign -C -s "$HOME\.rsign\sunbird-fork.key"
 ```
 
-`rsign` asks for a password, which protects the secret key file. Keep a copy of that file and the password offline. Commit only `keys\update.pub`.
+To make a new key, `cargo install rsign2 --locked`, then `rsign generate -E -p keys\update.pub -s <file>`.
 
 Every installed copy trusts this one key for good:
 

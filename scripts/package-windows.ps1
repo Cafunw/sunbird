@@ -24,8 +24,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-# These two can stand in for paid or blocked access (docs/audit.md, finding 6).
-$LeftOut = "better-youtube-embeds", "spotify-tweaks"
 
 foreach ($folder in @($Out, $Release) -ne "") {
    if ((Test-Path $folder) -and (Get-ChildItem $folder -Force | Select-Object -First 1)) { throw "$folder is not empty" }
@@ -54,8 +52,7 @@ try {
    if ($LASTEXITCODE) { throw "plugin-pack did not build" }
    $built = Join-Path (cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json).target_directory "release"
 
-   $plugins = Get-ChildItem plugins -Directory |
-      Where-Object { (Test-Path (Join-Path $_.FullName "Cargo.toml")) -and $_.Name -notin $LeftOut }
+   $plugins = Get-ChildItem plugins -Directory | Where-Object { Test-Path (Join-Path $_.FullName "Cargo.toml") }
    $packed = & (Join-Path $built "plugin-pack.exe") @($plugins.FullName) --out (Join-Path $Out "plugins")
    if ($LASTEXITCODE) { throw "the plugins did not build" }
    if ($Release) {
