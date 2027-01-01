@@ -9,6 +9,7 @@ members  = [
   "crates/perf",
   "crates/plugin-harness",
   "crates/plugin-pack",
+  "crates/release",
   "crates/runtime",
   "crates/runtime-desktop",
   "crates/runtime-mobile",
@@ -19,6 +20,7 @@ members  = [
   "crates/stand-in",
   "crates/stand-in-demo",
   "crates/themes",
+  "crates/trust",
   "crates/ui-desktop",
   "crates/ui-mobile",
   "crates/wire",
@@ -56,6 +58,7 @@ phoenix-runtime-desktop = { path = "crates/runtime-desktop" }
 phoenix-runtime-mobile  = { path = "crates/runtime-mobile" }
 phoenix-sigs            = { path = "crates/sigs" }
 phoenix-themes          = { path = "crates/themes" }
+phoenix-trust           = { path = "crates/trust" }
 phoenix-ui-desktop      = { path = "crates/ui-desktop" }
 phoenix-ui-mobile       = { path = "crates/ui-mobile" }
 phoenix-wire            = { path = "crates/wire" }

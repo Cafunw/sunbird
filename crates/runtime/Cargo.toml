@@ -14,6 +14,7 @@ getrandom    = "0.4"
 log          = { workspace = true }
 phoenix-hook = { workspace = true }
 phoenix-sigs = { workspace = true }
+phoenix-trust = { workspace = true }
 regress      = { workspace = true }
 rquickjs     = { workspace = true }
 rusqlite     = { features = [ "hooks", "limits" ], workspace = true }

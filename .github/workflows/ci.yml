@@ -59,6 +59,16 @@ jobs:
       - run: cargo clippy --locked ${{ matrix.clippy }} -- -D warnings
       - run: cargo build --locked ${{ matrix.packages }}
       - run: cargo test --locked ${{ matrix.packages }}
+      # What only a build with an update key compiles. The tests name this key, whose
+      # secret half is gone.
+      - if: runner.os == 'Windows'
+        env:
+          SUNBIRD_UPDATE_KEY: RWQKroWLqrcfpY9cBSEwhRLYW7tM0eVPH46yY6XhUXNCFW75NvBxsybD
+          PACKAGES: -p phoenix-trust -p phoenix-runtime -p phoenix-inject -p phoenix-release
+        shell: bash
+        run: |
+          cargo clippy --locked $PACKAGES --all-targets -- -D warnings
+          cargo test --locked $PACKAGES
   audit:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04

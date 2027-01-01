@@ -6,6 +6,11 @@
 //! `plugins/<name>.wasm` where `version.json` lists one in `wasm_plugins`,
 //! verify its CRC-32 against `version.json` and hot-reload it. A loader
 //! update is the platform's ([`crate::Platform::update_loader`]).
+//!
+//! A build with an update key takes all of this from this fork's releases, and
+//! only what their signed list names ([`phoenix_trust`]). One without a key
+//! reads Sunbird's site, offers its plugins without applying them by itself,
+//! and never takes a loader or a launcher.
 
 #[cfg(any(target_os = "android", test))]
 pub mod android;
@@ -32,10 +37,13 @@ use std::{
    thread,
 };
 
+use phoenix_trust::Release;
+
 use crate::{
    ChoiceSpec,
    Notice,
    atomic_file,
+   fetch::FetchError,
    permissions::{
       Permission,
       Permissions,
@@ -47,9 +55,8 @@ pub const SITE: &str = "https://sunbird.tools/";
 /// The stable channel's assets. Every channel's URL is built from this by
 /// [`Channel::assets`]; use [`assets`] for the running install's.
 pub const ASSETS: &str = "https://assets.sunbird.tools/";
-/// The released Windows launchers. Google Safe Browsing flagged the whole site
-/// for serving them unsigned, so GitHub serves them until they are signed.
-pub const RELEASES: &str = "https://github.com/sunbird-tools/sunbird/releases/latest/download/";
+/// This fork's releases, each one flat folder of signed files.
+const RELEASES: &str = "https://github.com/Cafunw/sunbird/releases/";
 /// The worker serves `web/discord.json` from main between site releases.
 /// Stable reads it until its archive holds a `discord.json`
 /// ([`discord_builds`]), and stable phones always do
@@ -103,9 +110,11 @@ impl Channel {
    /// The channel's base URL, ending in `/`.
    #[must_use]
    pub fn assets(self) -> String {
-      match self {
-         Self::Stable => ASSETS.to_owned(),
-         Self::Prerelease => format!("{ASSETS}prerelease/"),
+      match (phoenix_trust::KEY, self) {
+         (Some(_), Self::Stable) => format!("{RELEASES}latest/download/"),
+         (Some(_), Self::Prerelease) => format!("{RELEASES}download/prerelease-build/"),
+         (None, Self::Stable) => ASSETS.to_owned(),
+         (None, Self::Prerelease) => format!("{ASSETS}prerelease/"),
       }
    }
 
@@ -212,17 +221,68 @@ pub fn assets() -> String {
    channel().assets()
 }
 
+/// Where the running channel serves a loader, launcher or plugin file. The site
+/// keeps them in `plugins/`, a release has no folders.
+fn asset_url(asset: &str) -> String {
+   let dir = if phoenix_trust::KEY.is_some() {
+      ""
+   } else {
+      "plugins/"
+   };
+   format!("{}{dir}{asset}", assets())
+}
+
+/// `url`'s body, once the signed list beside it vouches for it. A build
+/// without an update key takes it as it comes. Blocks on the network.
+fn vouched(url: &str) -> Result<Vec<u8>, FetchError> {
+   let bytes = crate::fetch::get(url)?;
+   if phoenix_trust::KEY.is_some()
+      && let Some((folder, file)) = url.rsplit_once('/')
+   {
+      vouch(folder, file, &bytes, crate::fetch::get)?;
+   }
+   Ok(bytes)
+}
+
+/// Checks `file` against the signed list `get` finds in `folder`.
+fn vouch(
+   folder: &str,
+   file: &str,
+   bytes: &[u8],
+   get: impl Fn(&str) -> Result<Vec<u8>, FetchError>,
+) -> Result<(), FetchError> {
+   /// The last list opened. A file it doesn't vouch for may be from a release
+   /// published since, so the list is fetched again before it is refused.
+   static OPEN: Mutex<Option<(String, Release)>> = Mutex::new(None);
+
+   let known = OPEN
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .as_ref()
+      .is_some_and(|(from, release)| from == folder && release.check(file, bytes).is_ok());
+   if known {
+      return Ok(());
+   }
+   let refused = |err: phoenix_trust::Error| FetchError::Backend(Box::new(err));
+   let sums = get(&format!("{folder}/{}", phoenix_trust::SUMS))?;
+   let signature = get(&format!("{folder}/{}", phoenix_trust::SIGNATURE))?;
+   let release = Release::open(&sums, &String::from_utf8_lossy(&signature)).map_err(refused)?;
+   release.check(file, bytes).map_err(refused)?;
+   *OPEN.lock().unwrap_or_else(PoisonError::into_inner) = Some((folder.to_owned(), release));
+   Ok(())
+}
+
 /// The running channel's `discord.json`, the Discord builds its release is
 /// tested with. Blocks on the network.
-pub fn discord_builds() -> Result<Vec<u8>, crate::fetch::FetchError> {
+pub fn discord_builds() -> Result<Vec<u8>, FetchError> {
    discord_builds_of(channel())
 }
 
 /// `channel`'s `discord.json`, which may not be the running one: switching
 /// channels checks the Discord build the target is tested with first.
 /// Blocks on the network.
-pub fn discord_builds_of(channel: Channel) -> Result<Vec<u8>, crate::fetch::FetchError> {
-   discord_builds_with(channel, crate::fetch::get)
+pub fn discord_builds_of(channel: Channel) -> Result<Vec<u8>, FetchError> {
+   discord_builds_with(channel, vouched)
 }
 
 /// [`discord_builds`] over `get`. Archives built before the channels had
@@ -231,10 +291,12 @@ pub fn discord_builds_of(channel: Channel) -> Result<Vec<u8>, crate::fetch::Fetc
 /// meant to move past.
 fn discord_builds_with(
    channel: Channel,
-   get: impl Fn(&str) -> Result<Vec<u8>, crate::fetch::FetchError>,
-) -> Result<Vec<u8>, crate::fetch::FetchError> {
+   get: impl Fn(&str) -> Result<Vec<u8>, FetchError>,
+) -> Result<Vec<u8>, FetchError> {
    match get(&channel.discord_builds()) {
-      Err(crate::fetch::FetchError::Status { status: 404, .. }) if channel == Channel::Stable => {
+      Err(FetchError::Status { status: 404, .. })
+         if channel == Channel::Stable && phoenix_trust::KEY.is_none() =>
+      {
          get(DISCORD_BUILDS)
       },
       other => other,
@@ -337,9 +399,14 @@ impl LoaderUpdates {
    }
 }
 
-/// How the running platform's loader is updated.
+/// How the running platform's loader is updated. A build without an update key
+/// can't check one, so it takes none, like a development build.
 fn loader_updates() -> LoaderUpdates {
-   crate::platform().map_or_else(LoaderUpdates::default, crate::Platform::loader_updates)
+   match crate::platform().map(crate::Platform::loader_updates) {
+      Some(updates @ LoaderUpdates::Development(_)) => updates,
+      _ if phoenix_trust::KEY.is_none() => LoaderUpdates::Development(None),
+      updates => updates.unwrap_or_default(),
+   }
 }
 
 /// Whether the site's `loader` is one to install over `running`: a newer
@@ -394,8 +461,7 @@ pub struct DiscordLoader {
 
 impl Site {
    pub(crate) fn fetch() -> Result<Self, String> {
-      let body =
-         crate::fetch::get(&format!("{}version.json", assets())).map_err(|err| err.to_string())?;
+      let body = vouched(&format!("{}version.json", assets())).map_err(|err| err.to_string())?;
       let mut site: Self =
          serde_json::from_slice(&body).map_err(|err| format!("version.json: {err}"))?;
       site.registry = crate::plugin_registry::fetch();
@@ -672,7 +738,7 @@ pub fn catalog_now() -> Catalog {
 }
 
 fn load_catalog() -> Catalog {
-   let fetched = crate::fetch::get(&format!("{}plugins/index.json", assets()))
+   let fetched = vouched(&asset_url("index.json"))
       .map_err(|err| err.to_string())
       .and_then(|body| serde_json::from_slice::<Vec<Listed>>(&body).map_err(|err| err.to_string()));
    let mut releases = crate::plugin_registry::fetch();
@@ -718,11 +784,11 @@ pub fn install_listed(name: &str) -> Result<crate::installer::Installed, crate::
       return Err(crate::Error::LoaderOutdated { version });
    }
    let format = item.map_or(Format::Js, |entry| entry.format);
-   crate::install(&format!(
-      "{}plugins/{name}.{}",
-      assets(),
-      format.extension()
-   ))
+   let url = asset_url(&format!("{name}.{}", format.extension()));
+   if phoenix_trust::KEY.is_none() {
+      return crate::install(&url);
+   }
+   crate::add(name.to_owned(), vouched(&url)?, &url, None)
 }
 
 /// Installs `item` from the catalog that lists it: the site's, or the
@@ -956,9 +1022,13 @@ pub fn kept_loader() -> Option<DiscordLoader> {
    KEPT.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-/// The desktop launchers' CRC-32s from the last check, empty before one.
+/// The desktop launchers' CRC-32s from the last check, empty before one and in
+/// a build that can't check a launcher's signature.
 #[must_use]
 pub fn launcher_crcs() -> BTreeMap<String, u32> {
+   if phoenix_trust::KEY.is_none() {
+      return BTreeMap::new();
+   }
    LAUNCHERS
       .lock()
       .unwrap_or_else(PoisonError::into_inner)
@@ -974,17 +1044,16 @@ pub fn download_verified(asset: &str, magic: &[u8], expected_crc: u32) -> Result
    Ok(bytes)
 }
 
-/// [`download_verified`] from the latest GitHub release instead of the site.
+/// [`download_verified`] from the latest stable release on either channel.
 pub fn download_released(asset: &str, magic: &[u8], expected_crc: u32) -> Result<Vec<u8>, String> {
-   let bytes = crate::fetch::get(&format!("{RELEASES}{asset}"))
+   let bytes = vouched(&format!("{}{asset}", Channel::Stable.assets()))
       .map_err(|err| format!("download {asset}: {err}"))?;
    verify_asset(asset, magic, expected_crc, &bytes)?;
    Ok(bytes)
 }
 
 fn fetch_asset(asset: &str) -> Result<Vec<u8>, String> {
-   crate::fetch::get(&format!("{}plugins/{asset}", assets()))
-      .map_err(|err| format!("download {asset}: {err}"))
+   vouched(&asset_url(asset)).map_err(|err| format!("download {asset}: {err}"))
 }
 
 fn verify_asset(asset: &str, magic: &[u8], expected: u32, bytes: &[u8]) -> Result<(), String> {
@@ -1012,6 +1081,9 @@ pub fn download_loader(
    version: &str,
    update: &Update,
 ) -> Result<Vec<u8>, String> {
+   if phoenix_trust::KEY.is_none() {
+      return Err(phoenix_trust::Error::NoKey.to_string());
+   }
    let bytes = fetch_asset(asset)?;
    if !bytes.starts_with(magic) {
       return Err(format!("the downloaded {asset} is not a loader binary"));
@@ -1061,8 +1133,9 @@ const fn plugin_only(update: &Update) -> bool {
 
 /// [`check_and_notify`] for launchers that update plugins on their own.
 ///
-/// An update of plugins alone is applied straight away (hot-reloading them);
-/// anything with a newer loader is still offered for the user to take.
+/// An update of signed plugins alone is applied straight away (hot-reloading
+/// them); anything with a newer loader, or that no signature covers, is still
+/// offered for the user to take.
 pub fn check_and_apply_plugins() {
    check_and_notify_with(true);
 }
@@ -1082,7 +1155,8 @@ fn check_and_notify_with(apply_plugins: bool) {
    let Some(update) = found() else {
       return;
    };
-   if apply_plugins && plugin_only(&update) {
+   let signed = phoenix_trust::KEY.is_some() && update.origins.is_empty();
+   if apply_plugins && signed && plugin_only(&update) {
       log::info!("updating plugins on launch: {:?}", update.plugins);
       apply_found(update);
    } else {
@@ -1260,7 +1334,7 @@ fn forget_updated(updated: &[String]) {
 /// Copies from before the `@permissions` line load with no permissions, so an
 /// update that declares some installs at launch instead of waiting for a tap.
 fn restore_permissions(update: &Update) -> Vec<String> {
-   if update.loader.is_some() {
+   if update.loader.is_some() || phoenix_trust::KEY.is_none() {
       return Vec::new();
    }
    let declares = |source: &str| {
@@ -1850,11 +1924,72 @@ mod tests {
          Channel::from_conf(&with_channel(&conf, Channel::Stable)),
          Channel::Stable
       );
-      assert_eq!(Channel::Stable.assets(), ASSETS);
-      assert_eq!(
-         Channel::Prerelease.assets(),
-         "https://assets.sunbird.tools/prerelease/"
-      );
+      let bases = Channel::ALL.map(Channel::assets);
+      if phoenix_trust::KEY.is_some() {
+         assert_eq!(bases, [
+            "https://github.com/Cafunw/sunbird/releases/latest/download/",
+            "https://github.com/Cafunw/sunbird/releases/download/prerelease-build/",
+         ]);
+      } else {
+         assert_eq!(bases, [ASSETS, "https://assets.sunbird.tools/prerelease/"]);
+      }
+   }
+
+   /// CI also runs these tests with this as `SUNBIRD_UPDATE_KEY`. Its secret
+   /// half signed the two lists below and was thrown away.
+   const TEST_KEY: &str = "RWQKroWLqrcfpY9cBSEwhRLYW7tM0eVPH46yY6XhUXNCFW75NvBxsybD";
+   /// `a.wasm` holding `one`, then `two`.
+   const LISTS: [(&str, &str); 2] = [
+      (
+         "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed  a.wasm\n",
+         "untrusted comment: a \
+          test\nRUQKroWLqrcfpbdxdZZv91MgekkcSeaVo/0OhsKsy/DF/wcAYK+vuQRWbScZ8/\
+          mL+VX879TsM+QlbnBkFXRfw1t9TGACXJoYaww=\ntrusted comment: a \
+          test\nXGzE/XZUZsAEapjwdGom7VZFlDFMGEtFSBFLkXoSrGE6Jhh9Z/\
+          pSFLMEpDdO6wZ+nDoQj91T5zM8mJzdmyMtAQ==",
+      ),
+      (
+         "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3  a.wasm\n",
+         "untrusted comment: a \
+          test\nRUQKroWLqrcfpaK0AajPALsraKtTYkguQ8x1SQlEtwwpO/ykXI1aLJ92N20GKLRwCAewFHehSZL0V/\
+          rcPp0egnVo/MjCB9v1XQM=\ntrusted comment: a \
+          test\n292zQ/X6U9Cqxqq+McsFnlzAHmwqnuUJTc6ORXvMsvINQq8P2vm44ZzglicO2g4mkSfz5T/\
+          kUeNT12LnJVgrBA==",
+      ),
+   ];
+
+   #[test]
+   fn takes_only_what_the_folders_signed_list_names() {
+      if phoenix_trust::KEY != Some(TEST_KEY) {
+         return;
+      }
+      let asked = std::cell::Cell::new(0);
+      let serve = |list: (&'static str, &'static str)| {
+         let asked = &asked;
+         move |url: &str| {
+            asked.set(asked.get() + 1);
+            let text = if url.ends_with(phoenix_trust::SIGNATURE) {
+               list.1
+            } else {
+               list.0
+            };
+            Ok(text.as_bytes().to_vec())
+         }
+      };
+      let [one, two] = LISTS;
+      assert!(vouch("http://a", "a.wasm", b"two", serve(one)).is_err());
+      assert!(vouch("http://a", "b.wasm", b"one", serve(one)).is_err());
+      assert!(vouch("http://a", "a.wasm", b"one", serve((two.0, one.1))).is_err());
+      assert!(vouch("http://a", "a.wasm", b"one", serve(one)).is_ok());
+
+      // The open list answers again, another folder's or a newer one is
+      // fetched.
+      asked.set(0);
+      assert!(vouch("http://a", "a.wasm", b"one", serve(two)).is_ok());
+      assert_eq!(asked.get(), 0);
+      assert!(vouch("http://a", "a.wasm", b"two", serve(two)).is_ok());
+      assert_eq!(asked.get(), 2);
+      assert!(vouch("http://b", "a.wasm", b"two", serve(one)).is_err());
    }
 
    #[test]
@@ -1871,7 +2006,9 @@ mod tests {
 
    #[test]
    fn reads_each_channels_discord_builds() {
-      use crate::fetch::FetchError;
+      if phoenix_trust::KEY.is_some() {
+         return;
+      }
       assert_eq!(
          Channel::Stable.discord_builds(),
          "https://assets.sunbird.tools/discord.json"

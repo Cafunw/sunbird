@@ -1,0 +1,17 @@
+[package]
+name = "phoenix-trust"
+description = "Checks a release's files against its signed checksums"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+flub            = { workspace = true }
+minisign-verify = "0.3"
+sha2            = { default-features = false, version = "0.11" }
+
+[dev-dependencies]
+minisign = "0.11"
+
+[lints]
+workspace = true

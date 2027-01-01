@@ -9,10 +9,12 @@
 //! and exits.
 //!
 //! Without a DLL argument it installs itself to `%LOCALAPPDATA%\Sunbird` with
-//! Start Menu and Desktop shortcuts, and fetches the site's newest
+//! Start Menu and Desktop shortcuts, and fetches the newest release's
 //! `phoenix.dll` there before each launch, replacing itself first when the
-//! site ships a newer launcher. Discord's own files stay untouched, so its
-//! updates never undo Sunbird. `--uninstall` removes both.
+//! release has a newer launcher. It takes only what the release's signed list
+//! names (`phoenix_trust`), and nothing in a build without an update key.
+//! Discord's own files stay untouched, so its updates never undo Sunbird.
+//! `--uninstall` removes both.
 //!
 //! A launcher started from a folder of its own with a `phoenix.dll` beside it
 //! loads that one, as if it were the DLL argument. It installs nothing and
@@ -93,6 +95,7 @@ mod windows {
       OptionExt,
       ResultExt,
    };
+   use phoenix_trust::Release;
 
    use crate::loaders::{
       listed_crc,
@@ -114,14 +117,11 @@ mod windows {
    } else {
       "sunbird-windows-x86_64.exe"
    };
+   /// Sunbird's site, where a build without an update key reads which Discord
+   /// builds to recommend, and nothing else.
    const SITE: &str = "https://assets.sunbird.tools";
-   /// The released launchers. Google Safe Browsing flagged the whole site for
-   /// serving them unsigned, so GitHub serves them until they are signed. A
-   /// release also carries `version.json` and the Windows loaders, for a
-   /// network whose DNS or web filter answers in the site's place.
-   const RELEASES: &str = "https://github.com/sunbird-tools/sunbird/releases/latest/download";
-   /// Every release's assets, in a folder named after its tag.
-   const TAGGED: &str = "https://github.com/sunbird-tools/sunbird/releases/download";
+   /// This fork's releases. Each is one flat folder with all an update needs.
+   const RELEASES: &str = "https://github.com/Cafunw/sunbird/releases";
    const LOADER_ASSET: &str = if cfg!(target_arch = "aarch64") {
       "phoenix-windows-aarch64.dll"
    } else {
@@ -202,15 +202,16 @@ mod windows {
       fn SendMessageW(window: Handle, message: u32, wparam: usize, lparam: isize) -> isize;
    }
 
-   /// Where the site serves `version.json` and the loaders. `SUNBIRD_SITE`
-   /// points it at a local server for testing; anything else must be https,
-   /// since what it serves is loaded into Discord.
-   fn site() -> misstep::Result<String> {
-      let site = env::var("SUNBIRD_SITE").unwrap_or_else(|_| SITE.to_owned());
+   /// `SUNBIRD_SITE`, a local server to test updates against. Anything else
+   /// must be https.
+   fn local_site() -> misstep::Result<Option<String>> {
+      let Ok(site) = env::var("SUNBIRD_SITE") else {
+         return Ok(None);
+      };
       if !site_allowed(&site) {
          misstep::bail!("SUNBIRD_SITE must be https:// or a localhost server, not {site}");
       }
-      Ok(site.trim_end_matches('/').to_owned())
+      Ok(Some(site.trim_end_matches('/').to_owned()))
    }
 
    fn site_allowed(site: &str) -> bool {
@@ -783,9 +784,38 @@ mod windows {
       Ok(Some(app))
    }
 
+   /// `channel`'s `discord.json`, signed when this build has an update key.
    fn discord_pins(channel: Channel) -> Option<String> {
-      let base = channel.base(&site().ok()?);
-      crate::http::text(&format!("{base}/discord.json"), Duration::from_secs(10)).ok()
+      const PINS: &str = "discord.json";
+      let site = local_site().ok()?;
+      if phoenix_trust::KEY.is_some() {
+         let origin = Origin::of(channel, site.as_deref());
+         return signed(&origin.base, PINS).ok().map(|(_, pins)| pins);
+      }
+      let base = channel.base(site.as_deref().unwrap_or(SITE));
+      crate::http::text(&format!("{base}/{PINS}"), Duration::from_secs(10)).ok()
+   }
+
+   /// The release in folder `base` and its text file `file`, once the
+   /// release's signed list vouches for it.
+   fn signed(base: &str, file: &str) -> misstep::Result<(Release, String)> {
+      let fetch =
+         |name: &str| crate::http::text(&format!("{base}/{name}"), Duration::from_secs(10));
+      let (sums, signature, text) = thread::scope(|scope| {
+         let sums = scope.spawn(|| fetch(phoenix_trust::SUMS));
+         let signature = scope.spawn(|| fetch(phoenix_trust::SIGNATURE));
+         let text = fetch(file);
+         let joined = |fetched: thread::ScopedJoinHandle<'_, misstep::Result<String>>| {
+            fetched
+               .join()
+               .unwrap_or_else(|_| misstep::bail!("a download panicked"))
+         };
+         (joined(sums), joined(signature), text)
+      });
+      let release = Release::open(sums?.as_bytes(), &signature?)?;
+      let text = text?;
+      release.check(file, text.as_bytes())?;
+      Ok((release, text))
    }
 
    fn offer_pin(build: &str, pin: &str, action: &str, detail: &str) -> Choice {
@@ -1312,10 +1342,7 @@ mod windows {
       let app = default_app(local);
       let current = crate::discord::phoenix(&app);
       let installed = current.as_deref().and_then(crate::discord::version);
-      let pins = site()
-         .ok()
-         .map(|root| format!("{}/discord.json", channel.base(&root)));
-      let builds = crate::install::builds(pins.as_deref(), PLATFORM);
+      let builds = crate::install::builds(|| discord_pins(channel), PLATFORM);
       let Some(first) = builds.first() else {
          misstep::bail!(
             "Sunbird couldn't list Discord's builds, so Discord wasn't installed.\n\nCheck your \
@@ -1610,6 +1637,12 @@ mod windows {
       self_updated: bool,
       asked: Option<Channel>,
    ) -> misstep::Result<Option<PathBuf>> {
+      if phoenix_trust::KEY.is_none() {
+         misstep::bail!(
+            "This copy of Sunbird can't download the rest of itself.\n\nKeep phoenix.dll in the \
+             same folder as this launcher, then open it again."
+         );
+      }
       let channel = channel(local, app, asked)?;
       fs::create_dir_all(home)?;
       let launcher = home.join("sunbird.exe");
@@ -1649,13 +1682,19 @@ mod windows {
          return Ok(Some(dll));
       }
       let refresh = |origin: &Origin| -> misstep::Result<bool> {
-         let manifest = crate::http::text(&origin.manifest, Duration::from_secs(10))?;
+         let (release, manifest) = signed(&origin.base, "version.json")?;
+         let newest = loader_version(&manifest).context("version.json has no loader")?;
+         // An older release is signed too. Serving it again must not bring back
+         // what a newer one fixed.
+         if !switching && newest < installed.trim() {
+            misstep::bail!("the release's loader {newest} is older than the one installed");
+         }
          // A failed self-update never stops Discord from starting with this
          // launcher.
          if auto
             && !self_updated
             && let Some(expected) = listed_crc(&manifest, LAUNCHER_ASSET)
-            && self_update(&origin.launcher, &launcher, expected).unwrap_or(false)
+            && self_update(origin, &release, &launcher, expected).unwrap_or(false)
          {
             return Ok(false);
          }
@@ -1664,47 +1703,36 @@ mod windows {
             .as_deref()
             .and_then(|build| crate::loaders::mapped(&manifest, build, PLATFORM));
          let source = if let Some(old) = mapped {
+            let base = format!("{}/{}", origin.kept, old.release);
             Source {
-               url:     format!("{}/{}/{LOADER_ASSET}", origin.kept, old.release),
+               url:     format!("{base}/{LOADER_ASSET}"),
                version: old.version,
                crc:     old.crc,
+               release: signed(&base, "version.json")?.0,
             }
          } else {
-            let version = loader_version(&manifest).context("version.json has no loader")?;
             // A channel install is never staged into, so holding for its pin
             // would keep the old loader until Discord's own updater catches up.
             if !switching
-               && installed.trim() != version
+               && installed.trim() != newest
                && crate::channel::root(app).is_none()
                && fetches_discord(&dll)
-               && let Some(pin) = origin
-                  .site
-                  .as_deref()
-                  .and_then(|site| waiting_for(site, build.as_deref()))
+               && let Some(pin) = waiting_for(channel, build.as_deref())
             {
                println!("keeping {} until Discord {pin} is staged", installed.trim());
                return Ok(true);
             }
             Source {
-               url: origin.loader.clone(),
-               version,
+               url: origin.file(LOADER_ASSET),
+               version: newest,
                crc: listed_crc(&manifest, LOADER_ASSET)
                   .context("version.json lists no CRC-32 for the loader")?,
+               release,
             }
          };
          update(&source, home, &dll).map(|()| true)
       };
-      let updated = site().and_then(|root| {
-         refresh(&Origin::site(&root, channel)).or_else(|err| {
-            // A filter that answers for the site usually lets GitHub through.
-            // The site's own error is the one worth showing.
-            if root == SITE && channel == Channel::Stable && !CANCELED.load(Ordering::Relaxed) {
-               refresh(&Origin::releases()).map_err(|_| err)
-            } else {
-               Err(err)
-            }
-         })
-      });
+      let updated = local_site().and_then(|site| refresh(&Origin::of(channel, site.as_deref())));
       match updated {
          Ok(false) => Ok(None),
          Err(err) if !dll.is_file() => {
@@ -1718,15 +1746,15 @@ mod windows {
       }
    }
 
-   /// The Discord build `site`'s newest loader is released with, when
+   /// The Discord build `channel`'s newest loader is released with, when
    /// `build`, the one this start runs, is older. Sunbird downloads that build
    /// in the background (`runtime-desktop/src/discord_update.rs`), and the
    /// start that installs it brings the loader too, so a new loader never runs
    /// on the Discord its release replaced. `None` offline or without a pin,
    /// which takes the newest loader as before.
-   fn waiting_for(site: &str, build: Option<&str>) -> Option<String> {
+   fn waiting_for(channel: Channel, build: Option<&str>) -> Option<String> {
       let build = build?;
-      let pins = crate::http::text(&format!("{site}/discord.json"), Duration::from_secs(10)).ok()?;
+      let pins = discord_pins(channel)?;
       let pin = crate::loaders::pinned(&pins, PLATFORM)?;
       crate::loaders::older(build, pin).then(|| pin.to_owned())
    }
@@ -1773,18 +1801,22 @@ mod windows {
       .unwrap_or_else(|| misstep::bail!("canceled"))
    }
 
-   /// Replaces `launcher` with the one at `url` when its CRC-32 is not
-   /// `expected`, and starts the new one with this one's arguments. True once
-   /// it runs.
-   fn self_update(url: &str, launcher: &Path, expected: u32) -> misstep::Result<bool> {
+   /// Replaces `launcher` with `release`'s, from `origin`, when its CRC-32 is
+   /// not `expected`, and starts the new one with this one's arguments. True
+   /// once it runs.
+   fn self_update(
+      origin: &Origin,
+      release: &Release,
+      launcher: &Path,
+      expected: u32,
+   ) -> misstep::Result<bool> {
       if crc32fast::hash(&fs::read(launcher)?) == expected {
          return Ok(false);
       }
       let fresh = launcher.with_file_name(format!("sunbird.exe.{}.new", std::process::id()));
-      let installed = download(url, &fresh, "Downloading the Sunbird update", 1).and_then(|()| {
-         if !is_launcher(&fs::read(&fresh)?, expected) {
-            misstep::bail!("the downloaded sunbird.exe is not the one version.json lists");
-         }
+      let url = origin.file(LAUNCHER_ASSET);
+      let installed = download(&url, &fresh, "Downloading the Sunbird update", 1).and_then(|()| {
+         release.check(LAUNCHER_ASSET, &fs::read(&fresh)?)?;
          Ok(replace(launcher, &fresh)?)
       });
       if installed.is_err() {
@@ -1796,11 +1828,6 @@ mod windows {
          .env(SELF_UPDATED, "1")
          .spawn()?;
       Ok(true)
-   }
-
-   /// Whether `bytes` are a PE image with CRC-32 `expected`.
-   fn is_launcher(bytes: &[u8], expected: u32) -> bool {
-      bytes.starts_with(b"MZ") && crc32fast::hash(bytes) == expected
    }
 
    /// Puts `fresh` in place of `dest`. Windows lets a running launcher or a
@@ -1852,49 +1879,38 @@ mod windows {
          .is_some_and(|(a, b)| a == b)
    }
 
-   /// Where a start downloads from: the channel's site, or the latest GitHub
-   /// release when the site can't be reached.
+   /// Where a start downloads from.
    struct Origin {
-      manifest: String,
-      /// The newest launcher.
-      launcher: String,
-      /// The newest loader.
-      loader:   String,
-      /// Holds one folder of loaders per release, for older Discord builds.
-      kept:     String,
-      /// The channel's site, which alone serves `discord.json`.
-      site:     Option<String>,
+      /// The channel's newest release.
+      base: String,
+      /// Holds one folder per older release, for older Discord builds.
+      kept: String,
    }
 
    impl Origin {
-      fn site(root: &str, channel: Channel) -> Self {
-         let site = channel.base(root);
-         Self {
-            manifest: format!("{site}/version.json"),
-            // A local test site serves its own launcher.
-            launcher: if site == SITE {
-               format!("{RELEASES}/{LAUNCHER_ASSET}")
-            } else {
-               format!("{site}/plugins/{LAUNCHER_ASSET}")
+      /// This fork's releases, or the ones a local `site` serves.
+      fn of(channel: Channel, site: Option<&str>) -> Self {
+         site.map_or_else(
+            || {
+               Self {
+                  base: match channel {
+                     Channel::Stable => format!("{RELEASES}/latest/download"),
+                     Channel::Prerelease => format!("{RELEASES}/download/prerelease-build"),
+                  },
+                  kept: format!("{RELEASES}/download"),
+               }
             },
-            loader:   format!("{site}/plugins/{LOADER_ASSET}"),
-            // Both channels' site keeps them at its root.
-            kept:     format!("{root}/loaders"),
-            site:     Some(site),
-         }
+            |site| {
+               Self {
+                  base: channel.base(site),
+                  kept: format!("{site}/loaders"),
+               }
+            },
+         )
       }
 
-      /// Stable's files as the latest release carries them. Prerelease builds
-      /// are never the latest release, and a release from before it carried
-      /// loaders has none for an older Discord build.
-      fn releases() -> Self {
-         Self {
-            manifest: format!("{RELEASES}/version.json"),
-            launcher: format!("{RELEASES}/{LAUNCHER_ASSET}"),
-            loader:   format!("{RELEASES}/{LOADER_ASSET}"),
-            kept:     TAGGED.to_owned(),
-            site:     None,
-         }
+      fn file(&self, name: &str) -> String {
+         format!("{}/{name}", self.base)
       }
    }
 
@@ -1904,6 +1920,8 @@ mod windows {
       url:     String,
       version: &'a str,
       crc:     u32,
+      /// The release that lists it.
+      release: Release,
    }
 
    /// Downloads `phoenix.dll` when the wanted loader's version differs from
@@ -1926,11 +1944,17 @@ mod windows {
          return Err(err);
       }
       // A captive portal, a wrong deploy or a cut-off transfer still writes
-      // its body here, and Discord then can't load it and shows the access
-      // gate with no error.
-      if !fs::read(&fresh).is_ok_and(|bytes| is_loader(&bytes, expected)) {
+      // its body here, and so does whoever took over the host.
+      let checked = fs::read(&fresh).map_err(Into::into).and_then(|bytes| {
+         source.release.check(LOADER_ASSET, &bytes)?;
+         if !is_loader(&bytes, version, expected) {
+            misstep::bail!("the downloaded phoenix.dll isn't the {version} version.json lists");
+         }
+         Ok(())
+      });
+      if checked.is_err() {
          let _ = fs::remove_file(&fresh);
-         misstep::bail!("the downloaded phoenix.dll doesn't match the one version.json lists");
+         return checked;
       }
       place(dll, &fresh, &stamp, version)
    }
@@ -1960,12 +1984,14 @@ mod windows {
    }
 
    /// Whether `bytes` are a PE image with CRC-32 `expected`, carrying the
-   /// version marker every loader is built with (`crates/runtime/src/update.rs`).
-   fn is_loader(bytes: &[u8], expected: u32) -> bool {
-      is_launcher(bytes, expected)
+   /// marker loader `version` is built with (`crates/runtime/src/update.rs`).
+   fn is_loader(bytes: &[u8], version: &str, expected: u32) -> bool {
+      let marker = format!("phoenix-version:{version};");
+      bytes.starts_with(b"MZ")
+         && crc32fast::hash(bytes) == expected
          && bytes
-            .windows(16)
-            .any(|window| window == b"phoenix-version:")
+            .windows(marker.len())
+            .any(|window| window == marker.as_bytes())
    }
 
    /// Removes the shortcuts and `home`. Files a running Discord or launcher
@@ -2115,43 +2141,28 @@ mod windows {
       }
 
       #[test]
-      fn releases_carry_what_the_site_serves() {
+      fn updates_come_from_this_forks_releases() {
          use super::{
             Channel,
             Origin,
          };
 
-         const DLL: &str = super::LOADER_ASSET;
-         const EXE: &str = super::LAUNCHER_ASSET;
-         const LATEST: &str = "https://github.com/sunbird-tools/sunbird/releases/latest/download";
+         const RELEASES: &str = "https://github.com/Cafunw/sunbird/releases";
 
-         let stable = Origin::site(super::SITE, Channel::Stable);
-         assert_eq!(stable.manifest, "https://assets.sunbird.tools/version.json");
-         assert_eq!(stable.launcher, format!("{LATEST}/{EXE}"));
-         assert_eq!(stable.loader, format!("https://assets.sunbird.tools/plugins/{DLL}"));
-         assert_eq!(stable.kept, "https://assets.sunbird.tools/loaders");
-         assert_eq!(stable.site.as_deref(), Some(super::SITE));
-
-         let pre = Origin::site(super::SITE, Channel::Prerelease);
-         assert_eq!(pre.manifest, "https://assets.sunbird.tools/prerelease/version.json");
+         let stable = Origin::of(Channel::Stable, None);
          assert_eq!(
-            pre.launcher,
-            format!("https://assets.sunbird.tools/prerelease/plugins/{EXE}")
+            stable.file("version.json"),
+            format!("{RELEASES}/latest/download/version.json")
          );
-         assert_eq!(pre.kept, stable.kept);
-
-         let local = Origin::site("http://127.0.0.1:8080", Channel::Stable);
-         assert_eq!(local.launcher, format!("http://127.0.0.1:8080/plugins/{EXE}"));
-
-         let releases = Origin::releases();
-         assert_eq!(releases.manifest, format!("{LATEST}/version.json"));
-         assert_eq!(releases.launcher, stable.launcher);
-         assert_eq!(releases.loader, format!("{LATEST}/{DLL}"));
+         assert_eq!(stable.kept, format!("{RELEASES}/download"));
          assert_eq!(
-            format!("{}/v0.8.1/{DLL}", releases.kept),
-            format!("https://github.com/sunbird-tools/sunbird/releases/download/v0.8.1/{DLL}")
+            Origin::of(Channel::Prerelease, None).base,
+            format!("{RELEASES}/download/prerelease-build")
          );
-         assert_eq!(releases.site, None);
+
+         let local = Origin::of(Channel::Prerelease, Some("http://127.0.0.1:8080"));
+         assert_eq!(local.base, "http://127.0.0.1:8080/prerelease");
+         assert_eq!(local.kept, "http://127.0.0.1:8080/loaders");
       }
 
       #[test]
@@ -2172,14 +2183,15 @@ mod windows {
       }
 
       #[test]
-      fn checks_a_downloaded_launcher() {
+      fn checks_a_downloaded_loader() {
          // The standard CRC-32 check value.
          assert_eq!(crc32fast::hash(b"123456789"), 0xCBF4_3926);
-         let exe = b"MZ\x90\0rest";
-         let crc = crc32fast::hash(exe);
-         assert!(super::is_launcher(exe, crc));
-         assert!(!super::is_launcher(exe, crc ^ 1));
-         assert!(!super::is_launcher(b"<html>", crc32fast::hash(b"<html>")));
+         let dll = b"MZ\x90\0phoenix-version:2026.1-abc;";
+         let crc = crc32fast::hash(dll);
+         assert!(super::is_loader(dll, "2026.1-abc", crc));
+         assert!(!super::is_loader(dll, "2026.1-abd", crc));
+         assert!(!super::is_loader(dll, "2026.1-abc", crc ^ 1));
+         assert!(!super::is_loader(b"<html>", "", crc32fast::hash(b"<html>")));
       }
 
       #[test]
