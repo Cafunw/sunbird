@@ -69,6 +69,55 @@ jobs:
         run: |
           cargo clippy --locked $PACKAGES --all-targets -- -D warnings
           cargo test --locked $PACKAGES
+  # The Discord build most users run, without starting it: every locator, and
+  # every plugin's tests as its client.
+  discord:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NU: nu-0.118.0-x86_64-unknown-linux-gnu
+      NU_SHA256: 914a5c3ba77a5c9395400247fd132de523b94026c16ff26921434a7ecd67c010
+      BINARYEN: binaryen-version_134.a
+      BINARYEN_SHA256: 1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: get nushell, wasm-opt and brotli
+        run: |
+          cd "$RUNNER_TEMP"
+          get() {
+            curl -fsSL --retry 3 -o tool.tar.gz "$1"
+            echo "$2  tool.tar.gz" | sha256sum --check --quiet
+            tar -xzf tool.tar.gz
+          }
+          get "https://github.com/nushell/nushell/releases/download/0.118.0/$NU.tar.gz" "$NU_SHA256"
+          get "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/$BINARYEN-x86_64-linux.tar.gz" "$BINARYEN_SHA256"
+          printf '%s\n' "$PWD/$NU" "$PWD/$BINARYEN/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y --no-install-recommends brotli
+      - name: get the pinned Discord for Windows
+        run: echo "DISCORD=$(scripts/fetch-discord.sh "$RUNNER_TEMP/discord")" >> "$GITHUB_ENV"
+      - run: cargo build --locked --release -p sigscan -p stand-in -p plugin-pack
+      - run: target/release/sigscan "$DISCORD" check
+      # Upstream's tests cover two plugins of its other repository too, at the commit its
+      # flake pins.
+      - name: get sunbird-tools/plugins
+        run: |
+          git init --quiet "$RUNNER_TEMP/plugins"
+          cd "$RUNNER_TEMP/plugins"
+          git fetch --quiet --depth 1 https://github.com/sunbird-tools/plugins "$(jq -r .nodes.plugins.locked.rev "$GITHUB_WORKSPACE/flake.lock")"
+          git checkout --quiet FETCH_HEAD
+      - run: nu scripts/test-plugins.nu --windows "$DISCORD" --plugins-repo "$RUNNER_TEMP/plugins"
+      - name: start, stop and restart every plugin
+        run: |
+          out=target/plugin-tests
+          cargo run --locked -p plugin-harness -- \
+            target/release/libstand_in.so "$out/events/windows.events" "$out/plugins" windows
   audit:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
