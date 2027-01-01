@@ -1215,10 +1215,6 @@ declare namespace Phoenix {
     /// The Spotify activity stays in your presence while you are idle. Discord's setting for
     /// showing Spotify still applies.
     keepActivityWhenIdle?(): Remover;
-    /// Discord offers Listen Along on a free Spotify account, by reading its Spotify profile as a
-    /// Premium one and Spotify's answer to turning repeat off as the empty one it expects. Discord
-    /// reads the profile when it starts, so this applies from the next start.
-    freeListenAlong?(): Remover;
   }
 
   /// Installed font family names, like `"Pretendard"`. An empty or missing one keeps Discord's.
@@ -1530,16 +1526,13 @@ declare namespace Phoenix {
     /// Runs when a custom emoji is pressed in the emoji picker under the message box (not the
     /// reaction picker), with its id. Return text to add to the end of the message box instead of
     /// what Phoenix would do (insert it, or show a Nitro ad for a locked one), or nothing to leave
-    /// the press to Phoenix. While a handler exists, Phoenix counts emojis that need Nitro as
-    /// usable in the message box, so its picker and autocomplete show them without a lock.
-    /// Reactions and the rest keep the lock, and nothing else about Nitro changes. Desktop has no
-    /// picker presses to report: the handler is never called there, only the unlock applies.
+    /// the press to Phoenix. Desktop has no picker presses to report, so the handler is never
+    /// called there.
     onEmojiPick(handler: (emojiId: string, ctx: UiContext) => string | void): Remover;
     /// Runs when a sticker is pressed in the picker under the message box, with its id. Return
     /// `true` to take the press, so Phoenix neither sends the sticker nor shows a Nitro ad, or
-    /// nothing to leave it to Phoenix. Desktop also runs it for stickers sent from autocomplete,
-    /// and while a handler exists, a sticker needing Nitro that no handler takes goes to Discord,
-    /// which refuses it.
+    /// nothing to leave it to Phoenix. Desktop runs it for stickers the account can send, those
+    /// sent from autocomplete included.
     onStickerPick(handler: (stickerId: string, ctx: UiContext) => boolean | void): Remover;
   }
 
@@ -2247,9 +2240,6 @@ declare namespace Phoenix {
     /// avatars opened from then on. Desktop only, absent on runtimes from before it, and a no-op
     /// where the viewer could not be hooked.
     unlockAvatarViewer?(): Remover;
-    /// Unlocks Go Live's Nitro and boost tiers (HD, 1080p, 1440p, Source, 60 FPS) until the
-    /// returned function runs. A no-op on mobile and where the checks could not be hooked.
-    unlockStreamQuality?(): Remover;
     /// Collapses the channel sidebar to the server rail until the returned function runs, the
     /// way Discord's member list toggle hides members. The width the user dragged it to comes
     /// back on restore. Available on Desktop Phoenix builds with a recognized sidebar.

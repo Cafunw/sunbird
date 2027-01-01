@@ -49,7 +49,6 @@ mod double_click;
 mod edits;
 #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
 mod embed_script;
-mod emoji;
 #[cfg(x86_desktop)]
 mod favorite_media;
 #[cfg(x86_desktop)]
@@ -143,7 +142,6 @@ mod spotify;
 #[cfg(windows)]
 mod start_minimized;
 mod sticker;
-mod stream;
 #[cfg(all(windows, x86_desktop))]
 mod stream_source;
 mod super_reactions;
@@ -690,13 +688,11 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    feature("titlebar", || titlebar::install(&image, &ix));
    feature("toolbar", || toolbar::install(&image, &ix));
    feature("badges", || badges::install(&image, &ix));
-   feature("emoji", || emoji::install(&image, &ix));
    feature("sticker", || sticker::install(&image, &ix));
    #[cfg(any(x86_desktop, arm64_desktop))]
    feature("gif_paste", || gif_paste::install(&image, &ix));
    #[cfg(any(x86_desktop, arm64_desktop))]
    feature("voice_join", || voice_join::install(&image, &ix));
-   feature("stream", || stream::install(&image, &ix));
    #[cfg(all(windows, target_arch = "x86_64"))]
    feature("stream_source", || stream_source::install_sound(&image, &ix));
    feature("codecs", || codecs::install(&image, &ix));
@@ -1398,8 +1394,6 @@ impl Platform for Desktop {
          Tweak::SuperReactions => Hold::SuperReactions,
          Tweak::SpotifyKeepPlayingInVoice => Hold::Spotify(spotify::Tweak::NoAutoPause),
          Tweak::SpotifyKeepActivityWhenIdle => Hold::Spotify(spotify::Tweak::IdleActivity),
-         Tweak::SpotifyFreeListenAlong => Hold::SpotifyPremium,
-         Tweak::UnlockStreamQuality => Hold::StreamQuality,
          Tweak::WheelLineHeight => Hold::WheelLineHeight,
          Tweak::NativeTitlebar => Hold::NativeTitlebar,
          Tweak::MiddleClickAutoscroll => Hold::Autoscroll,
@@ -1423,7 +1417,6 @@ impl Platform for Desktop {
          Tweak::NoHaptics => return Err(UiRefusal::NotOnThisPlatform),
          Tweak::NoF1 => Hold::NoF1,
          Tweak::YoutubeEmbedAds => Hold::YoutubeEmbedAds,
-         Tweak::YoutubeEmbedUnblock => Hold::YoutubeEmbedUnblock,
       };
       holds::take(plugin, hold)
          .map(Holding::Tweak)
@@ -1470,7 +1463,8 @@ impl Platform for Desktop {
 
    fn pickers(&self, picker: Picker, on: bool) {
       match picker {
-         Picker::Emoji => emoji::unlock_wasm(on),
+         // Desktop has no presses to report.
+         Picker::Emoji => {},
          Picker::Sticker => sticker::set_wasm(on),
       }
    }

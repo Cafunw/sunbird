@@ -41,7 +41,6 @@ use crate::{
       self,
       Tweak,
    },
-   stream,
    super_reactions,
    user_link,
 };
@@ -52,7 +51,6 @@ pub enum Hold {
    CallIdleOff(Timer),
    AvatarViewer,
    FavoriteMedia,
-   StreamQuality,
    CollapsedChannels,
    FolderColumn,
    /// The server list across the window.
@@ -73,7 +71,6 @@ pub enum Hold {
    HiddenRow(composer::Row),
    NoF1,
    Spotify(Tweak),
-   SpotifyPremium,
    WheelLineHeight,
    Autoscroll,
    NativeTitlebar,
@@ -91,9 +88,6 @@ pub enum Hold {
    VoiceWave,
    /// `YouTube` embeds strip their ads ([`crate::embed_script`]).
    YoutubeEmbedAds,
-   /// Refused `YouTube` embeds reopen on `youtube-nocookie.com`
-   /// ([`crate::embed_script`]).
-   YoutubeEmbedUnblock,
 }
 
 struct Held {
@@ -110,7 +104,6 @@ impl Hold {
          Self::CallIdleOff(_) => "call idle timers",
          Self::AvatarViewer => "avatar viewer",
          Self::FavoriteMedia => "favorite media",
-         Self::StreamQuality => "stream quality",
          Self::CollapsedChannels => "channel sidebar",
          Self::FolderColumn => "server folder column",
          Self::HorizontalServers(_) => "horizontal server list",
@@ -130,7 +123,6 @@ impl Hold {
          Self::HiddenRow(_) => "DM list rows",
          Self::NoF1 => "F1 key",
          Self::Spotify(_) => "Spotify",
-         Self::SpotifyPremium => "Spotify profile",
          Self::WheelLineHeight => "scroll wheel",
          Self::Autoscroll => "middle-click scrolling",
          Self::NativeTitlebar => "titlebar",
@@ -150,7 +142,6 @@ impl Hold {
          Self::Folders(_) => "server folder toggles",
          Self::VoiceSpectrum | Self::VoiceWave => "voice messages",
          Self::YoutubeEmbedAds => "YouTube embed ads",
-         Self::YoutubeEmbedUnblock => "refused YouTube embeds",
       }
    }
 }
@@ -289,21 +280,19 @@ pub fn take(owner: &str, hold: Hold) -> Option<u64> {
       Hold::IdleTimeout(_) => idle_timeout::ready(),
       Hold::HiddenGift => composer::hide_gift(true),
       Hold::Spotify(tweak) => spotify::acquire(tweak),
-      Hold::SpotifyPremium => crate::discord::rewrites_responses(),
       Hold::AvatarViewer => avatar_viewer::ready(),
       #[cfg(x86_desktop)]
       Hold::FavoriteMedia => crate::favorite_media::ready(),
       #[cfg(not(x86_desktop))]
       Hold::FavoriteMedia => false,
-      Hold::StreamQuality => stream::ready(),
       Hold::SuperReactions => super_reactions::ready(),
       Hold::HiddenCalls => call_buttons::ready(),
       Hold::HiddenRow(_) => composer::buttons::ids_hooked(),
       Hold::HiddenCount(_) | Hold::CallIdleOff(_) | Hold::NoF1 => true,
       #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
-      Hold::YoutubeEmbedAds | Hold::YoutubeEmbedUnblock => crate::embed_script::hooked(),
+      Hold::YoutubeEmbedAds => crate::embed_script::hooked(),
       #[cfg(not(all(x86_desktop, any(windows, target_os = "linux"))))]
-      Hold::YoutubeEmbedAds | Hold::YoutubeEmbedUnblock => false,
+      Hold::YoutubeEmbedAds => false,
    };
    note(owner, &hold, taken);
    if !taken {
@@ -386,8 +375,6 @@ fn drop_where(gone: impl Fn(&Held) -> bool) {
          | Hold::Folders(_)
          | Hold::VoiceSpectrum
          | Hold::VoiceWave
-         | Hold::StreamQuality
-         | Hold::SpotifyPremium
          | Hold::SuperReactions
          | Hold::HiddenCalls
          | Hold::HiddenRow(_)
@@ -398,8 +385,7 @@ fn drop_where(gone: impl Fn(&Held) -> bool) {
          | Hold::IdleTimeout(_)
          | Hold::HiddenCount(_)
          | Hold::CallIdleOff(_)
-         | Hold::YoutubeEmbedAds
-         | Hold::YoutubeEmbedUnblock => {},
+         | Hold::YoutubeEmbedAds => {},
       }
       false
    });
@@ -520,10 +506,6 @@ fn apply(held: &[Held]) {
       held.iter().any(|entry| entry.hold == Hold::VoiceWave),
    );
    folder_icons::show_plain(held.iter().any(|entry| entry.hold == Hold::PlainFolders));
-   stream::unlock(held.iter().any(|entry| entry.hold == Hold::StreamQuality));
-   phoenix_runtime::discord::premium_spotify(
-      held.iter().any(|entry| entry.hold == Hold::SpotifyPremium),
-   );
    super_reactions::enable(held.iter().any(|entry| entry.hold == Hold::SuperReactions));
    call_buttons::hide(held.iter().any(|entry| entry.hold == Hold::HiddenCalls));
    composer::hide_rows(held.iter().filter_map(|entry| {
@@ -531,10 +513,5 @@ fn apply(held: &[Held]) {
    }));
    phoenix_ui_desktop::take_f1(held.iter().any(|entry| entry.hold == Hold::NoF1));
    #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
-   crate::embed_script::set(
-      held.iter().any(|entry| entry.hold == Hold::YoutubeEmbedAds),
-      held
-         .iter()
-         .any(|entry| entry.hold == Hold::YoutubeEmbedUnblock),
-   );
+   crate::embed_script::set(held.iter().any(|entry| entry.hold == Hold::YoutubeEmbedAds));
 }

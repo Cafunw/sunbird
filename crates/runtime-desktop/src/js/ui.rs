@@ -95,7 +95,6 @@ use crate::{
    },
    counts::Count,
    double_click,
-   emoji,
    folder_icons,
    forward,
    gpui::BtnSize,
@@ -2797,15 +2796,6 @@ fn spotify_object<'js>(ctx: &Ctx<'js>, plugin: &str) -> rquickjs::Result<Object<
          )?;
       }
    }
-   if crate::discord::rewrites_responses() {
-      let owner = plugin.to_owned();
-      object.set(
-         "freeListenAlong",
-         Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
-            hold_handle(&ctx, &owner, Hold::SpotifyPremium)
-         })?,
-      )?;
-   }
    Ok(object)
 }
 
@@ -3904,12 +3894,11 @@ pub fn desktop_patch_api<'js>(
          },
       )?,
    )?;
-   let name = plugin.to_owned();
    messages.set(
       "onEmojiPick",
       Function::new(
          ctx.clone(),
-         move |ctx: Ctx<'js>, _function: Opt<Value<'js>>| on_emoji_pick(&ctx, &name),
+         |ctx: Ctx<'js>, _function: Opt<Value<'js>>| on_emoji_pick(&ctx),
       )?,
    )?;
    let name = plugin.to_owned();
@@ -4028,7 +4017,6 @@ pub fn desktop_ui_object<'js>(ctx: &Ctx<'js>, plugin: &str) -> rquickjs::Result<
    for (name, hold) in [
       ("plainFolderIcons", Hold::PlainFolders),
       ("unlockAvatarViewer", Hold::AvatarViewer),
-      ("unlockStreamQuality", Hold::StreamQuality),
    ] {
       let owner = plugin.to_owned();
       ui.set(
@@ -4410,28 +4398,9 @@ pub fn intercept_send_body(channel_id: &str, body: &[u8]) -> RequestAction {
    serde_json::to_vec(&payload).map_or(RequestAction::Pass, RequestAction::Replace)
 }
 
-/// Counts the handler toward the emoji unlock. Desktop has no picker presses
-/// to give it: the unlocked picker inserts the emoji itself.
-fn on_emoji_pick<'js>(ctx: &Ctx<'js>, plugin: &str) -> rquickjs::Result<Function<'js>> {
-   static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-   let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-   let registry = ctx
-      .userdata::<Desktop<'js>>()
-      .ok_or_else(|| Exception::throw_internal(ctx, "no registry"))?;
-   registry
-      .emoji_pickers
-      .borrow_mut()
-      .push((id, plugin.to_owned()));
-   emoji::unlock(true);
-   drop(registry);
-   Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
-      if let Some(registry) = ctx.userdata::<Desktop<'js>>() {
-         let mut pickers = registry.emoji_pickers.borrow_mut();
-         pickers.retain(|(existing, _)| *existing != id);
-         emoji::unlock(!pickers.is_empty());
-      }
-   })
+/// Desktop has no picker presses to give the handler.
+fn on_emoji_pick<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
+   Function::new(ctx.clone(), || {})
 }
 
 fn on_sticker_pick<'js>(

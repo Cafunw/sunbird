@@ -179,15 +179,8 @@ names! {
       NoHaptics = "no-haptics",
       SpotifyKeepPlayingInVoice = "spotify-keep-playing-in-voice",
       SpotifyKeepActivityWhenIdle = "spotify-keep-activity-when-idle",
-      /// Discord offers Listen Along on a free Spotify account, from its next
-      /// start. Desktop only.
-      SpotifyFreeListenAlong = "spotify-free-listen-along",
-      /// Go Live offers its Nitro and boost tiers (1080p, 1440p, Source, 60 FPS).
-      UnlockStreamQuality = "unlock-stream-quality",
       /// Remove ads from newly opened `YouTube` embeds on Android and x86-64 Windows and Linux.
       YoutubeEmbedAds = "youtube-embed-ads",
-      /// Retry refused embeds on `youtube-nocookie.com` on x86-64 Windows and Linux.
-      YoutubeEmbedUnblock = "youtube-embed-unblock",
       /// Wheel scrolling in the message and DM lists goes as far per line as in Settings,
       /// following Discord's zoom. Linux only.
       WheelLineHeight = "wheel-line-height",

@@ -218,9 +218,6 @@ pub enum Tweak {
    NoHaptics,
    SpotifyKeepPlayingInVoice,
    SpotifyKeepActivityWhenIdle,
-   /// Discord offers Listen Along on a free Spotify account.
-   SpotifyFreeListenAlong,
-   UnlockStreamQuality,
    /// Wheel scrolling in the message and DM lists goes GPUI's line height per
    /// line, as Settings does, in place of a fixed 53/3 px. Linux only.
    WheelLineHeight,
@@ -262,9 +259,6 @@ pub enum Tweak {
    /// `YouTube` embeds strip the ads from the player's responses. Reaches the
    /// next embed that opens. Android and x86-64 Windows and Linux.
    YoutubeEmbedAds,
-   /// A `YouTube` embed the video's owner keeps off other sites reopens on
-   /// `youtube-nocookie.com`. x86-64 Windows and Linux only.
-   YoutubeEmbedUnblock,
    /// Away this many minutes without input, Discord goes idle; 0 never.
    IdleTimeout(u16),
    /// The bars of a voice message that plays are as tall as each pitch is loud.
@@ -380,10 +374,7 @@ impl FromStr for Tweak {
          "no-haptics" => Self::NoHaptics,
          "spotify-keep-playing-in-voice" => Self::SpotifyKeepPlayingInVoice,
          "spotify-keep-activity-when-idle" => Self::SpotifyKeepActivityWhenIdle,
-         "spotify-free-listen-along" => Self::SpotifyFreeListenAlong,
-         "unlock-stream-quality" => Self::UnlockStreamQuality,
          "youtube-embed-ads" => Self::YoutubeEmbedAds,
-         "youtube-embed-unblock" => Self::YoutubeEmbedUnblock,
          "wheel-line-height" => Self::WheelLineHeight,
          "middle-click-autoscroll" => Self::MiddleClickAutoscroll,
          "no-animation-message-fade" => Self::NoAnimationMessageFade,

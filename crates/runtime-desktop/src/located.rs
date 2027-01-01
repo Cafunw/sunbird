@@ -149,10 +149,6 @@ use phoenix_sigs::{
          self,
          Tooltip,
       },
-      stream::{
-         self,
-         StreamQuality,
-      },
       views::{
          self,
          Views,
@@ -513,8 +509,6 @@ pub static CHANNEL_SIDEBAR: Locator<ChannelSidebar> =
    Locator::new("channel::channel_sidebar", |ix| {
       channel::channel_sidebar(ix)
    });
-pub static STREAM_QUALITY: Locator<StreamQuality> =
-   Locator::new("stream::stream_quality", |ix| stream::stream_quality(ix));
 pub static SERVER_TOOLTIP: Locator<Tooltip> =
    Locator::new("server_tooltip::tooltip", |ix| server_tooltip::tooltip(ix));
 pub static HEADER: Locator<locate::header::MessageHeader> =
@@ -688,7 +682,6 @@ pub fn prefetch(ix: &LazyIndex<'_>) {
       &RAIL_TOOLTIPS,
       &DISMISS_STACK,
       &CHANNEL_SIDEBAR,
-      &STREAM_QUALITY,
       &SERVER_TOOLTIP,
       #[cfg(x86_desktop)]
       &MESSAGE_ROW,

@@ -503,11 +503,6 @@ pub fn hooked() -> bool {
    INSTALLED.get().is_some()
 }
 
-/// Whether responses pass through Sunbird, which response rewrites need.
-pub fn rewrites_responses() -> bool {
-   INSTALLED.get().is_some_and(|installed| installed.poll.is_some())
-}
-
 /// Locates Desktop Phoenix's `ReqwestTransport` and `SendFuture` vtable slots
 /// and installs request/response interception.
 pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
@@ -1504,11 +1499,7 @@ mod body_stream {
    mod tests {
       use std::{
          cell::Cell,
-         sync::{
-            Arc,
-            Mutex,
-            PoisonError,
-         },
+         sync::Arc,
          task::{
             Wake,
             Waker,
@@ -1535,16 +1526,6 @@ mod body_stream {
             poll_next,
             size_hint,
          }
-      }
-
-      /// A request of Discord's that Free Listen Along answers.
-      fn watched(method: &str, url: &str) -> InFlight {
-         static SWITCH: Mutex<()> = Mutex::new(());
-         let _switch = SWITCH.lock().unwrap_or_else(PoisonError::into_inner);
-         phoenix_runtime::discord::premium_spotify(true);
-         let watched = phoenix_runtime::discord::watch_response(method, url);
-         phoenix_runtime::discord::premium_spotify(false);
-         watched.expect("Free Listen Along answers it")
       }
 
       /// Calls `poll` with a context as Discord's until it has something.
@@ -1587,8 +1568,8 @@ mod body_stream {
          result
       }
 
-      /// A body that comes in after one pending poll, answered by Free Listen
-      /// Along, which turns a 200 with a body into an empty 204.
+      /// A body that comes in after one pending poll, whose answer turns a 200
+      /// with a body into an empty 204.
       #[test]
       fn a_response_waits_for_the_status_its_hooks_leave() {
          unsafe fn next(polls: *mut c_void, cx: *mut c_void) -> Item {
@@ -1615,10 +1596,7 @@ mod body_stream {
          }
          static DISCORDS: Vtable = stream(next);
 
-         let in_flight = watched(
-            "PUT",
-            "https://api.spotify.com/v1/me/player/repeat?state=off",
-         );
+         let in_flight = InFlight::answered("PUT", "/test", |_, _| (204, Vec::new()));
          let polls = Cell::new(0_u8);
          let inner = RawPinnedFuture {
             data:   (&raw const polls).cast_mut().cast(),
@@ -1651,7 +1629,7 @@ mod body_stream {
             data:   ptr::null_mut(),
             vtable: (&raw const DISCORDS).cast(),
          };
-         let flight = watched("PUT", "https://api.spotify.com/v1/me/player/repeat");
+         let flight = InFlight::answered("PUT", "/test", |_, _| (204, Vec::new()));
          let mut result = response(inner, flight);
          // SAFETY: the stream just wrapped by `response`, before any polls.
          let wrapped = unsafe { &mut *result.body.data.cast::<Wrapped>() };
@@ -1681,7 +1659,10 @@ mod body_stream {
          }
          static DISCORDS: Vtable = stream(next);
 
-         let in_flight = watched("GET", "https://api.spotify.com/v1/me");
+         let in_flight = InFlight::answered("GET", "/test", |status, body| {
+            assert_eq!(body, br#"{"product":"free"}"#);
+            (status, b"changed".to_vec())
+         });
          let chunk = |bytes: &[u8]| {
             Item {
                tag:   CHUNK,
@@ -1713,7 +1694,7 @@ mod body_stream {
          let (whole, last) = (poll(), poll());
          let mut body = Vec::new();
          take_chunk(&whole, &mut body);
-         assert_eq!(body, b"{\"product\":\"premium\"}");
+         assert_eq!(body, b"changed");
          assert_eq!(last.tag, END);
          // SAFETY: made above, dropped once.
          unsafe { super::drop(stream.data) };

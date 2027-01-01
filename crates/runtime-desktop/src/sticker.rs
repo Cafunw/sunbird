@@ -1,8 +1,6 @@
 //! Phoenix's sticker send, which hands each sticker the picker or
 //! autocomplete chose to `phoenix.messages.onStickerPick` handlers first. A
 //! handler that takes it stops the send before Phoenix posts the sticker.
-//! While one is registered, the picker's Nitro tests are patched out so a
-//! sticker that needs Nitro reaches the send too, in place of the Nitro ad.
 
 use std::sync::{
    OnceLock,
@@ -13,10 +11,7 @@ use std::sync::{
 };
 
 use phoenix_hook::image::Image;
-use phoenix_sigs::locate::{
-   CodePatch,
-   sticker,
-};
+use phoenix_sigs::locate::sticker;
 
 /// `ChatPaneView::chat_send_sticker_now(&mut self, sticker: Sticker, bool,
 /// bool, &mut Window, &mut App, ..)`, the sticker passed by pointer and
@@ -31,20 +26,12 @@ const CHANNEL_ID: usize = 8;
 /// The sticker's id, after its name.
 const STICKER_ID: usize = 0x18;
 
-static ACTIVE: AtomicBool = AtomicBool::new(false);
 static JS: AtomicBool = AtomicBool::new(false);
 static WASM: AtomicBool = AtomicBool::new(false);
 static SEND: OnceLock<SendFn> = OnceLock::new();
-static GATES: OnceLock<[CodePatch; 2]> = OnceLock::new();
 
 /// Hooks the send from [`crate::prepare`], before Discord's threads run.
 pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
-   match crate::located::get("sticker::locked_gates", || sticker::locked_gates(ix)) {
-      Ok(gates) => {
-         let _ = GATES.set(gates);
-      },
-      Err(err) => log::warn!("sticker gates: {err}, stickers needing Nitro show the ad"),
-   }
    let func = match crate::located::get("sticker::sticker_send", || sticker::sticker_send(ix)) {
       Ok(func) => func,
       Err(err) => {
@@ -65,35 +52,11 @@ pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
 /// Whether a JS plugin holds an `onStickerPick` handler.
 pub fn set_active(active: bool) {
    JS.store(active, Ordering::Release);
-   apply();
 }
 
 /// Whether a wasm plugin hooks sticker picks.
 pub fn set_wasm(active: bool) {
    WASM.store(active, Ordering::Release);
-   apply();
-}
-
-/// Patches the picker's Nitro tests out while any plugin takes picks.
-fn apply() {
-   let active = JS.load(Ordering::Acquire) || WASM.load(Ordering::Acquire);
-   if ACTIVE.swap(active, Ordering::AcqRel) == active {
-      return;
-   }
-   // Without the send hooked, a sticker needing Nitro would reach Discord.
-   let (Some(gates), Some(_), Some(state)) = (GATES.get(), SEND.get(), phoenix_runtime::state())
-   else {
-      return;
-   };
-   for gate in gates {
-      let bytes = if active { gate.patched } else { gate.shipped };
-      // SAFETY: the locator patches one x86 opcode byte or one aligned arm64
-      // instruction, so a thread at the site runs the old or the new
-      // instruction whole.
-      if let Err(err) = unsafe { state.image.write_code(gate.site, &bytes[..gate.len]) } {
-         log::error!("sticker gates: {err}");
-      }
-   }
 }
 
 /// A snowflake, which is past 32 bits for anything made after 2015.
@@ -135,7 +98,7 @@ extern "C" fn send(
 ) {
    // The jump is written just before `SEND` is set, all before Discord runs.
    let original = *SEND.wait();
-   let taken = ACTIVE.load(Ordering::Acquire)
+   let taken = (JS.load(Ordering::Acquire) || WASM.load(Ordering::Acquire))
       && std::panic::catch_unwind(|| {
          // SAFETY: Phoenix passes its pane and the chosen sticker.
          let Some((id, channel)) = (unsafe { read(pane, sticker) }) else {

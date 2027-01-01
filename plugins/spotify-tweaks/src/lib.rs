@@ -17,14 +17,6 @@ struct Options {
       tweak = SpotifyKeepActivityWhenIdle
    )]
    keep_activity_when_idle: bool,
-   #[setting(
-      key = "freeListenAlong",
-      title = "Free Listen Along",
-      description = "Offer Listen Along without Spotify Premium, from Discord's next start",
-      default = false,
-      tweak = SpotifyFreeListenAlong
-   )]
-   free_listen_along:       bool,
 }
 
 struct SpotifyTweaks;
@@ -33,8 +25,8 @@ struct SpotifyTweaks;
    platform: "desktop",
    settings: Options,
    grants: [],
-   description: "Keeps Spotify playing while you talk in voice, keeps its activity while you are idle, and can offer Listen Along without Premium",
-   version: "0.3.0",
+   description: "Keeps Spotify playing while you talk in voice and keeps its activity while you are idle",
+   version: "0.4.0",
    author: "spikers",
 )]
 impl Plugin for SpotifyTweaks {}

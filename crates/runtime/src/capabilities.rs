@@ -134,8 +134,6 @@ impl TryFrom<Tweak> for MobileTweak {
          | Tweak::IdleTimeout(_)
          | Tweak::SpotifyKeepPlayingInVoice
          | Tweak::SpotifyKeepActivityWhenIdle
-         | Tweak::SpotifyFreeListenAlong
-         | Tweak::UnlockStreamQuality
          | Tweak::WheelLineHeight
          | Tweak::MiddleClickAutoscroll
          | Tweak::NoAnimationMessageFade
@@ -151,8 +149,7 @@ impl TryFrom<Tweak> for MobileTweak {
          | Tweak::PlainFolderIcons
          | Tweak::Folders(_)
          | Tweak::VoiceMessageSpectrum
-         | Tweak::VoiceMessageWave
-         | Tweak::YoutubeEmbedUnblock => Err(UiRefusal::NotOnThisPlatform),
+         | Tweak::VoiceMessageWave => Err(UiRefusal::NotOnThisPlatform),
       }
    }
 }
@@ -183,7 +180,6 @@ impl Tweak {
          Self::VoiceMessageSpectrum
          | Self::VoiceMessageWave
          | Self::YoutubeEmbedAds
-         | Self::YoutubeEmbedUnblock
             if arch != "x86_64" || !matches!(os, "windows" | "linux") =>
          {
             Err(UiRefusal::NotOnThisPlatform)

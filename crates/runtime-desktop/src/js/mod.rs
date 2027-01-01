@@ -22,7 +22,6 @@ use rquickjs::{
 use crate::{
    accessories,
    context_menu,
-   emoji,
    holds,
    js::{
       commands::Registered,
@@ -127,9 +126,6 @@ pub struct Desktop<'js> {
    pub floating_panels:  RefCell<HashMap<u64, PanelHandlers<'js>>>,
    /// The newest `phoenix.ui.openPage` page: a page replaces the one before.
    pub open_page:        RefCell<Option<OpenPage>>,
-   /// `phoenix.messages.onEmojiPick` handlers by id and plugin. Desktop has
-   /// no picker presses to give them, only the unlock they turn on.
-   pub emoji_pickers:    RefCell<Vec<(u64, String)>>,
    /// `phoenix.messages.onStickerPick` handlers by id and plugin.
    pub sticker_pickers:  RefCell<Vec<(u64, String, Function<'js>)>>,
    /// `phoenix.ui.onEvent("rowDoubleTap")` handlers by id and plugin.
@@ -183,7 +179,7 @@ fn unload_server_tooltips(registry: &Desktop<'_>, name: &str) {
 }
 
 /// Drops the accessories, member decorations, server tooltip lines, context
-/// menu actions, open page callbacks, banners, emoji pick handlers, hidden
+/// menu actions, open page callbacks, banners, sticker pick handlers, hidden
 /// counts, call idle holds, avatar viewer unlocks, sidebar collapses, forward
 /// stays, header, composer and server list buttons and shortcuts `name`
 /// registered and redraws Discord without them.
@@ -256,11 +252,6 @@ pub fn unload(ctx: &Ctx<'_>, name: &str) {
    {
       crate::modal::recycle_page_later(Some(page.page), &[]);
    }
-
-   let mut pickers = registry.emoji_pickers.borrow_mut();
-   pickers.retain(|(_, plugin)| plugin != name);
-   emoji::unlock(!pickers.is_empty());
-   drop(pickers);
 
    registry.sticker_pickers.borrow_mut().retain(|(_, plugin, _)| plugin != name);
    sticker::set_active(!registry.sticker_pickers.borrow().is_empty());

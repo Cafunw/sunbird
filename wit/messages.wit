@@ -12,12 +12,11 @@ interface messages {
    resource pick-hook;
 
    hook-send: func(tag: u32) -> send-hook;
-   /// Presses on custom emojis in the picker under the message box ask `on-emoji-pick`, and
-   /// emojis that need Nitro unlock there. Desktop has no presses to ask about, and its picker
-   /// inserts them like any other.
+   /// Presses on custom emojis in the picker under the message box ask `on-emoji-pick`. Desktop
+   /// has no presses to ask about.
    hook-emoji-picks: func(tag: u32) -> pick-hook;
-   /// Sticker sends from the picker ask `on-sticker-pick` first, and stickers that need Nitro
-   /// reach it in place of the Nitro ad.
+   /// Sticker sends from the picker ask `on-sticker-pick` first. On desktop only stickers the
+   /// account can send get there.
    hook-sticker-picks: func(tag: u32) -> pick-hook;
    /// What the open channel's message box holds and nothing has sent yet, as the user typed it.
    /// None while no message box of the account in front is on screen, and where this build can't
