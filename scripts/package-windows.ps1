@@ -59,5 +59,6 @@ try {
 $sums = Get-ChildItem $Out -Recurse -File | Sort-Object FullName | ForEach-Object {
    "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring($Out.Length + 1).Replace("\", "/")
 }
-$sums | Set-Content (Join-Path $Out "SHA256SUMS") -Encoding ascii
+# sha256sum -c reads a carriage return as part of the name.
+[IO.File]::WriteAllText((Join-Path $Out "SHA256SUMS"), ($sums -join "`n") + "`n")
 "packaged $($sums.Count) files in $Out"
