@@ -331,14 +331,18 @@ pub fn check() {
 
 /// Checks on this thread at startup. When Discord is older than the pin,
 /// downloads it with updates on, since the launcher holds the newer loader
-/// back until it is staged, and otherwise offers it once per pinned build.
-/// True when it is downloadable, so no other notice needs to point at it.
+/// back until it is staged, and otherwise offers it once per pinned build. A
+/// development build only offers it: no newer loader waits for that Discord,
+/// and this one may not know it. True when it is downloadable, so no other
+/// notice needs to point at it.
 pub fn offer_on_start() -> bool {
    let Some(state) = check_here() else {
       return true;
    };
    match state {
-      State::Available(distro) if crate::config::load().auto_update => {
+      State::Available(distro)
+         if crate::config::load().auto_update && crate::managed::managed().is_some() =>
+      {
          crate::discord_prompt::fetch(distro);
          true
       },

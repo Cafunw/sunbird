@@ -14,6 +14,11 @@
 //! site ships a newer launcher. Discord's own files stay untouched, so its
 //! updates never undo Sunbird. `--uninstall` removes both.
 //!
+//! A launcher started from a folder of its own with a `phoenix.dll` beside it
+//! loads that one, as if it were the DLL argument. It installs nothing and
+//! fetches no loader, so a build of this repository never replaces itself
+//! with another one.
+//!
 //! `--channel <stable|prerelease>`, or `SUNBIRD_CHANNEL`, saves the update
 //! channel in `launcher.conf` before the download, so an install whose
 //! prerelease won't start can go back to stable without Sunbird's settings.
@@ -1207,7 +1212,9 @@ mod windows {
       if launch_args.install_discord {
          return reinstall_discord(&local, &home, asked);
       }
-      let explicit = launch_args.dll;
+      let explicit = launch_args
+         .dll
+         .or_else(|| portable_dll(&env::current_exe().ok()?, &home));
       let args = launch_args.forwarded;
       let no_runtime = launch_args.no_runtime;
       let installing =
@@ -1270,6 +1277,14 @@ mod windows {
          "Sunbird couldn't start Discord. If an antivirus blocked it, allow Sunbird and open it \
           again.",
       )
+   }
+
+   /// The `phoenix.dll` beside `launcher`, unless that is the copy installed in
+   /// `home`, which updates.
+   fn portable_dll(launcher: &Path, home: &Path) -> Option<OsString> {
+      let dir = launcher.parent()?;
+      let dll = dir.join("phoenix.dll");
+      (dll.is_file() && !same_file(dir, home)).then(|| dll.into_os_string())
    }
 
    /// `--install-discord`: installs the build the user picks in place of the
@@ -2044,6 +2059,27 @@ mod windows {
             super::append_quoted(&mut command, arg.as_ref());
             assert_eq!(String::from_utf16(&command).unwrap(), quoted);
          }
+      }
+
+      #[test]
+      fn takes_the_dll_beside_a_launcher_that_is_not_installed() {
+         let root = std::env::temp_dir().join(format!("sunbird-portable-{}", std::process::id()));
+         let (home, folder) = (root.join("Sunbird"), root.join("build"));
+         for dir in [&home, &folder] {
+            std::fs::create_dir_all(dir).unwrap();
+         }
+         let launcher = folder.join("phoenix-inject.exe");
+         assert_eq!(super::portable_dll(&launcher, &home), None);
+
+         let dll = folder.join("phoenix.dll");
+         std::fs::write(&dll, []).unwrap();
+         std::fs::write(home.join("phoenix.dll"), []).unwrap();
+         assert_eq!(
+            super::portable_dll(&launcher, &home),
+            Some(dll.into_os_string())
+         );
+         assert_eq!(super::portable_dll(&home.join("sunbird.exe"), &home), None);
+         std::fs::remove_dir_all(root).unwrap();
       }
 
       #[test]
