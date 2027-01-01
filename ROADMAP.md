@@ -20,10 +20,10 @@ Standing rules:
 - [x] Access gate, build expiry and staff patches out of the desktop runtime.
 - [x] A Windows package that never replaces itself with Sunbird's build. It ran on Discord 2.0.102170 in an offline VM with every hook landed and 94 plugins on, and signed in with 44.
 
-## Stage 1: trust
+## Stage 1: trust (done)
 
 1. ~~Sign the loader, launcher and plugin index with an offline key, bound to version and file name, and check the signature before anything is installed. CRC-32 stays as a check for damage only.~~ Done ([docs/releasing.md](docs/releasing.md)).
-2. Serve updates, `discord.json` and the plugin index from this fork's releases, and turn the updater back on. The code and the key are there. What is left is to publish a first release.
+2. ~~Serve updates, `discord.json` and the plugin index from this fork's releases, and turn the updater back on.~~ Done with the first release, `v2027.01.01.1305-3d426b99`.
 3. ~~Give each WebAssembly plugin a memory limit, and show a plugin that hits it as failed.~~ Done: 128 MiB.
 4. ~~Settle the host code that stands in for paid or blocked access (audit, finding 6).~~ Removed on desktop. The phone code stays as upstream has it, and no phone build is published (finding 5).
 5. ~~Keep the debug shell shut unless Developer Mode is on, and make its token from the OS's random source.~~ Done.
