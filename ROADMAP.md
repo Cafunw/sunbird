@@ -32,8 +32,8 @@ Exit: an unsigned, altered or older update is refused in a test, and a plugin th
 
 ## Stage 2: keeping up with Discord
 
-1. Run the locator check, the plugin start check and the plugins' scenarios in CI on the pinned Windows build.
-2. Watch Discord's stable, PTB and canary manifests, and report the locators each new build loses.
+1. ~~Run the locator check, the plugin start check and the plugins' scenarios in CI on the pinned Windows build.~~ Done.
+2. ~~Watch Discord's stable, PTB and canary manifests, and report the locators each new build loses.~~ Done. On 2027-01-01 canary 2.0.102346 lost 96 of 203, PTB 2.0.102154 none.
 3. Run the Windows client in an offline VM for every release, as the first package was, and then signed in against Microcord, upstream's stand-in server, never against a real account.
 4. Shorten the first start on a new Discord build, which shows no window for 15 to 31 s: look at it with a profiler first, tell the user it is working, and try shipping located results for the pinned build.
 5. Then what costs most after it: the 120 MB that all plugins together take, the time they hold the gateway thread, and the 42 MB loader.

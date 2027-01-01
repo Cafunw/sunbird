@@ -63,6 +63,8 @@ Linux needs `clang`, and macOS needs Xcode's command line tools. Plain `cargo bu
 
 ## CI
 
-[ci.yml](../.github/workflows/ci.yml) runs clippy with warnings denied, a build and the tests on Linux, Windows and macOS, plus `cargo audit` on both lockfiles. It does not cover what upstream's circus also checks: Android and iOS builds, the locators on pinned Discord builds, the plugins, and the live tests on a real client.
+[ci.yml](../.github/workflows/ci.yml) runs clippy with warnings denied, a build and the tests on Linux, Windows and macOS, plus `cargo audit` on both lockfiles. Its discord job downloads the Windows build [web/discord.json](../web/discord.json) pins, runs every locator on it, and runs the plugins' scenarios with its gateway events. It does not cover what upstream's circus also checks: Android and iOS builds, the pinned Linux and macOS clients, and the live tests on a real client.
+
+[watch-discord.yml](../.github/workflows/watch-discord.yml) asks Discord every hour for the newest Windows build on stable, PTB and canary and runs the locators on each new one. A run that fails means a build loses some: its summary lists them, and GitHub mails the repository's owner if their notification settings say so. A green run means nothing new, or nothing lost. Start it by hand from the Actions tab, with "again" to check the newest builds once more. GitHub stops scheduled runs after 60 days without a commit.
 
 `deploy-site.yml` and `discord.yml` publish Sunbird's site and upload to its Gerrit. They start only by hand, on a schedule or from Sunbird's own infrastructure, and are left in the tree so merges stay clean. Keep both disabled in this repository's Actions settings.

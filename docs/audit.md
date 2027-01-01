@@ -24,7 +24,7 @@ Held up on reading: telemetry of Sunbird's own was not found, `authorization` an
 ## Technical debt
 
 - **Locators are the running cost.** In an earlier test, source from 2026-12-15 missed 44 of 140 locators on build 2.0.102170, and source from 2026-12-21 missed 45 of 173. The network hooks survived both. Upstream's fixes are what keeps the fork alive, hence the rule in [fork.md](fork.md).
-- **No gate for new Discord builds here.** Upstream checks locators, plugins and a live client on its own CI. This fork's CI builds and tests, and runs neither the locator check nor the plugins' 571 scenarios.
+- **New Discord builds.** Done: CI runs the locators and the plugins' scenarios on the pinned Windows build, and an hourly check reports builds that lose locators ([fork.md](fork.md)). Upstream's live test on a real client still has no counterpart here.
 - **Large files:** `runtime-desktop/src/modal.rs` (7,504 lines), `runtime-desktop/src/js/ui.rs` (4,591), `sigs/src/locate.rs` (4,585), `runtime/src/wasm/imports.rs` (4,582). Splitting them here would make every merge harder, so leave that to upstream.
 - **Whole responses are buffered** when a plugin hooks them, which loses streaming for large ones (`crates/runtime-desktop/src/discord.rs`).
 - **The plugin API is `sunbird:plugin@0.1.0`**, without a promise to stay compatible. `plugin-pack wit-check` compares two versions and is the tool to hold one.
