@@ -1,0 +1,15 @@
+[package]
+name = "phoenix-perf"
+description = "Measures what built plugins cost: start time, memory and time per gateway event"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+libc            = { workspace = true }
+misstep         = { workspace = true }
+phoenix-runtime = { workspace = true }
+plugin-harness  = { path = "../plugin-harness" }
+
+[lints]
+workspace = true

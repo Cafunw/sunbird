@@ -241,6 +241,13 @@ impl Session {
       Ok(taken)
    }
 
+   /// Hands Discord `frame` as [`Self::receive`] does and returns when
+   /// Discord's own thread would, with the plugin possibly still at work on it.
+   #[must_use]
+   pub fn deliver(&self, frame: &str) -> bool {
+      dispatch(self.receive, frame)
+   }
+
    /// Also usable on a query worker, where waiting for the plugin would
    /// wait for that very query.
    pub(crate) fn delivery(&self, frame: String) -> Box<dyn FnOnce() + Send> {
