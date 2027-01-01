@@ -35,7 +35,7 @@ Exit: an unsigned, altered or older update is refused in a test, and a plugin th
 1. Run the locator check, the plugin start check and the plugins' scenarios in CI on the pinned Windows build.
 2. Watch Discord's stable, PTB and canary manifests, and report the locators each new build loses.
 3. Run the Windows client in an offline VM for every release, as the first package was, and then signed in against Microcord, upstream's stand-in server, never against a real account.
-4. Shorten the first start on a new Discord build, which shows no window for 20 to 31 s: look at it with a profiler first, tell the user it is working, and try shipping located results for the pinned build.
+4. Shorten the first start on a new Discord build, which shows no window for 15 to 31 s: look at it with a profiler first, tell the user it is working, and try shipping located results for the pinned build.
 5. Then what costs most after it: the 120 MB that all plugins together take, the time they hold the gateway thread, and the 42 MB loader.
 
 Exit: a new Discord build is reported within an hour with the features it loses, and a release that is slower or larger than the last by a set margin fails.

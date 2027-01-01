@@ -20,7 +20,7 @@ Discord Phoenix 2.0.102170 in Windows Sandbox (8 CPUs, 4 GiB), with no network a
 | This fork, 94 plugins on | 2.9 s | 205 MB | 224 MB | 4.0 s |
 
 - **Without plugins, the loader costs about 5 MB of private memory and 35 MB of working set.** Hooking took 0.23 to 0.31 s by the loader's own log.
-- **The first start on a Discord build is slow**, because the locators read the 569 MB executable. It took 20 to 31 s over three runs, during which no window shows. The result is saved, so it comes once per Discord or Sunbird update. The difference between upstream and this fork is within that spread: the fork removed locators and added none.
+- **The first start on a Discord build is slow**, because the locators read the 569 MB executable. It took 15 to 31 s over four runs, two of them not in the table, during which no window shows. The result is saved, so it comes once per Discord or Sunbird update. The difference between upstream and this fork is within that spread: the fork removed locators and added none.
 - **All 94 plugins that support Windows cost about 120 MB more.** They all started and reported no error, without an account to work on.
 - Every hook landed: 93 of 93 here and 97 of 97 upstream. The four missing ones are those this fork removed on purpose (`access_gate`, `notification_gate`, `build_expiry`, `staff`).
 
