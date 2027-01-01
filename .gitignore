@@ -13,6 +13,8 @@
 !CONTRIBUTING.md
 !README.md
 !ROADMAP.md
+!keys/
+!keys/update.pub
 !flake.lock
 !flake.nix
 
@@ -70,6 +72,7 @@
 !docs/audit.md
 !docs/fork.md
 !docs/performance.md
+!docs/releasing.md
 !docs/vencord-parity.md
 
 !wit/

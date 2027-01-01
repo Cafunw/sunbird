@@ -7,8 +7,9 @@ Where it goes is in [ROADMAP.md](../ROADMAP.md), what was found in the code in [
 ## What is different
 
 - The desktop runtime leaves Discord's access gate, build expiry and staff flag alone. An account or a build Discord refuses stays refused.
-- `phoenix-inject.exe` with a `phoenix.dll` beside it starts Discord with that DLL. It installs nothing and never updates the loader, because updates are not signed yet and would come from Sunbird. New versions of this fork are downloaded by hand.
-- The plugin catalog, plugin updates and `discord.json` still come from Sunbird's site. Turning off "Auto-update Sunbird on launch" in Settings, Sunbird stops the plugin updates.
+- `phoenix-inject.exe` with a `phoenix.dll` beside it starts Discord with that DLL. It installs nothing and never updates the loader, so a new version is downloaded by hand.
+- Updates have to be signed with this fork's key ([releasing.md](releasing.md)), which does not exist yet. Until then a launcher without a `phoenix.dll` beside it refuses to install, and the plugin catalog, plugin updates and `discord.json` come from Sunbird's site. Plugin updates wait for a click instead of applying on their own.
+- A plugin may use 128 MiB of memory. One that asks for more stops alone.
 - Nothing is published for Android or iOS.
 
 On Linux and macOS, `scripts/sunbird-linux.sh` and `scripts/sunbird-macos.sh` install Sunbird's own loader, not this fork's.
