@@ -14,11 +14,11 @@ Standing rules:
 ## Stage 0: foundation (done)
 
 - [x] Fork with upstream attached, CI on Windows, Linux and macOS, one setup script for Windows.
-- [x] Unmodified code built and tested, with reference numbers for plugins, locators and size.
+- [x] Unmodified code built and tested, with reference numbers for the real client, plugins, locators and size.
 - [x] Audit of security, debt and dependencies ([docs/audit.md](docs/audit.md)).
 - [x] Every Vencord plugin compared and classed ([docs/vencord-parity.md](docs/vencord-parity.md)).
 - [x] Access gate, build expiry and staff patches out of the desktop runtime.
-- [x] A Windows package that runs beside an installed Sunbird and never replaces itself with it.
+- [x] A Windows package that never replaces itself with Sunbird's build. It ran on Discord 2.0.102170 in an offline VM with every hook landed and 94 plugins on, but not yet signed in.
 
 ## Stage 1: trust
 
@@ -35,7 +35,8 @@ Exit: an unsigned, altered or older update is refused in a test, and a plugin th
 1. Run the locator check, the plugin start check and the plugins' scenarios in CI on the pinned Windows build.
 2. Watch Discord's stable, PTB and canary manifests, and report the locators each new build loses.
 3. Run the Windows client in an offline VM for every release, as the first package was, and then signed in against Microcord, upstream's stand-in server, never against a real account.
-4. Measure what the loader adds to a running client, then work on what costs most: cold compilation of plugins (precompiled modules), the 42 MB loader, and the time plugins hold the gateway thread.
+4. Shorten the first start on a new Discord build, which shows no window for 20 to 31 s: look at it with a profiler first, tell the user it is working, and try shipping located results for the pinned build.
+5. Then what costs most after it: the 120 MB that all plugins together take, the time they hold the gateway thread, and the 42 MB loader.
 
 Exit: a new Discord build is reported within an hour with the features it loses, and a release that is slower or larger than the last by a set margin fails.
 
