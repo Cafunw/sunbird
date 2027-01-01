@@ -12,6 +12,7 @@
 !Cargo.toml
 !CONTRIBUTING.md
 !README.md
+!ROADMAP.md
 !flake.lock
 !flake.nix
 
@@ -66,7 +67,10 @@
 !docs/phoenix-*.json
 !docs/phoenix-*.md
 !docs/element-rules.md
+!docs/audit.md
 !docs/fork.md
+!docs/performance.md
+!docs/vencord-parity.md
 
 !wit/
 !wit/*.wit

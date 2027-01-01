@@ -1,0 +1,45 @@
+# Audit of the forked code
+
+State of `71b30a98`, the commit this fork starts from, read on 2027-01-01. "Done" marks what this branch already changed. Stages are those of [ROADMAP.md](../ROADMAP.md).
+
+This is a reading of the riskiest paths (updater, launcher, plugin hosts, debug shell, access patches) and of tool output. It is not a proof for each of the 2,608 `unsafe` blocks, and nobody outside the project has reviewed it.
+
+## Security
+
+| # | Finding | Evidence | Weight | Plan |
+|---|---|---|---|---|
+| 1 | Loader and launcher updates are not signed. What the site serves is accepted when it starts with `MZ`, carries the `phoenix-version:` marker and matches a CRC-32 from the same site, then runs inside Discord. Whoever controls the site or its DNS and certificate runs code on every install. | `is_loader` in `crates/inject/src/main.rs`, the CRC check in `crates/runtime/src/update.rs` | High | Stage 1. Until then this fork's launcher fetches no loader (done) |
+| 2 | Plugin updates have the same trust, and apply on start without asking. They run in the sandbox with the grants the plugin already had, and a wider grant needs the user. This also holds for this fork's builds, which still read Sunbird's site. | `check_and_apply_plugins`, `crates/runtime/src/update.rs`, called from `crates/runtime-desktop/src/lib.rs` | Medium | Stage 1 |
+| 3 | A WebAssembly plugin has a CPU budget and a stack limit but no memory limit. The store is made without a limiter, so one plugin can grow to 4 GiB inside Discord. | `store` in `crates/runtime/src/wasm/session.rs` | Medium | Stage 1 |
+| 4 | Every JavaScript plugin shares one runtime and one 128 MiB heap, so one plugin can starve the others. | `HEAP_LIMIT` in `crates/runtime/src/js/mod.rs` | Medium | Stage 3 |
+| 5 | The desktop runtime opened Discord's access gate for refused accounts, kept expired builds connecting and could show staff pages. | `open_access_gate`, `remove_build_expiry`, `staff.rs` | Policy | Done on desktop. The Android and iOS code still does it (`crates/runtime-mobile/src/{gate,staff,socket}.rs`, `crates/patcher`), so this fork publishes nothing for phones |
+| 6 | Some opt-in features stand in for paid or blocked access: Free Listen Along reports a Premium Spotify profile (`spotify-tweaks`), blocked YouTube embeds are retried (`better-youtube-embeds`), and Nitro-locked emojis can be unlocked for a plugin (`crates/runtime-desktop/src/emoji.rs`, used by fakenitro in Sunbird's registry). | the named files | Policy | Both plugins are left out of this fork's package (done). Removing the host code is the owner's call, in stage 1 |
+| 7 | The Android signing key is public, in the repository. Anyone can sign an APK that installs over one made here. | `crates/patcher/keys/phoenix.pk8` | High for phones | No phone builds before a private key exists |
+| 8 | The debug shell runs JavaScript with the Discord session. On desktop it starts only with DevTools and wants a per-start token. On Android it has a switch, off by default, and no token. | `crates/runtime/src/remote.rs` | Low on desktop | Stage 1: compile it out of release builds or keep it behind Developer Mode |
+| 9 | The shell's token comes from `RandomState`, which the standard library does not promise is fit for secrets. | `random_token`, `crates/runtime/src/remote.rs` | Low | Stage 1 |
+| 10 | Plugins in the registry are checked against a SHA-256 from the registry itself. Nothing ties a plugin to its author. | `crates/runtime/src/plugin_registry.rs` | Medium | Stage 3 |
+
+Held up on reading: telemetry of Sunbird's own was not found, `authorization` and cookie headers are masked in the DevTools network list, secret settings are scrubbed from the console, `SUNBIRD_SITE` takes only HTTPS or loopback, and native plugin code needs the user's consent per library hash. `cargo audit` reports no known vulnerability in either lockfile, and one yanked package (`pin-project-lite` 0.2.18).
+
+## Technical debt
+
+- **Locators are the running cost.** In an earlier test, source from 2026-12-15 missed 44 of 140 locators on build 2.0.102170, and source from 2026-12-21 missed 45 of 173. The network hooks survived both. Upstream's fixes are what keeps the fork alive, hence the rule in [fork.md](fork.md).
+- **No gate for new Discord builds here.** Upstream checks locators, plugins and a live client on its own CI. This fork's CI builds and tests, and runs neither the locator check nor the plugins' 571 scenarios.
+- **Large files:** `runtime-desktop/src/modal.rs` (7,504 lines), `runtime-desktop/src/js/ui.rs` (4,591), `sigs/src/locate.rs` (4,585), `runtime/src/wasm/imports.rs` (4,582). Splitting them here would make every merge harder, so leave that to upstream.
+- **Whole responses are buffered** when a plugin hooks them, which loses streaming for large ones (`crates/runtime-desktop/src/discord.rs`).
+- **The plugin API is `sunbird:plugin@0.1.0`**, without a promise to stay compatible. `plugin-pack wit-check` compares two versions and is the tool to hold one.
+- **Windows needs setup by hand** for `clang-cl` and a git symlink. Done: `scripts/setup-windows.ps1`.
+
+The sources hold no TODO or FIXME, clippy's pedantic and nursery groups pass with warnings denied, and 2,618 `SAFETY` comments stand beside the 2,608 `unsafe` blocks.
+
+## Dependencies
+
+Each crate's declared dependencies were searched for in its sources, by package and library name. All of them are used, so none was removed.
+
+| | Packages |
+|---|---|
+| Root `Cargo.lock` | 269 |
+| In the Windows loader | 149 |
+| In the Windows launcher | 16 |
+
+Crates present in two versions in the Windows loader: `block-buffer`, `cpufeatures`, `crypto-common`, `digest`, `hashbrown`, `miniz_oxide`, `sha2`, `syn` and `wasmparser`. Most come in through wasmtime, and go when it updates. What weighs most is wasmtime with Cranelift and the component model. It is also the plugin sandbox, so the way to a smaller loader is precompiled plugins that need no compiler on the user's machine, measured first (stage 2), and not dropping it.

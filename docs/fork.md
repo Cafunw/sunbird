@@ -2,7 +2,22 @@
 
 This is a modified version of [Sunbird](https://github.com/sunbird-tools/sunbird), forked on 2027-01-01 at commit `71b30a98` (after v0.9.0). It stays under the EUPL-1.2, like Sunbird (see [LICENSE](../LICENSE)). The git history after that commit lists every change and its date. This fork is not affiliated with the Sunbird project, so report its bugs here and not to Sunbird.
 
-**Do not install builds of this fork yet.** The launcher and the in-app updater still fetch from `assets.sunbird.tools` and Sunbird's releases (`crates/inject/src/main.rs`, `crates/runtime/src/update.rs`), so an installed build would replace itself with Sunbird's.
+Where it goes is in [ROADMAP.md](../ROADMAP.md), what was found in the code in [audit.md](audit.md), the reference numbers in [performance.md](performance.md) and the comparison with Vencord in [vencord-parity.md](vencord-parity.md).
+
+## What is different
+
+- The desktop runtime leaves Discord's access gate, build expiry and staff flag alone. An account or a build Discord refuses stays refused.
+- `phoenix-inject.exe` with a `phoenix.dll` beside it starts Discord with that DLL. It installs nothing and never updates the loader, because updates are not signed yet and would come from Sunbird. New versions of this fork are downloaded by hand.
+- The plugin catalog, plugin updates and `discord.json` still come from Sunbird's site. Turning off "Auto-update Sunbird on launch" in Settings, Sunbird stops the plugin updates.
+- Nothing is published for Android or iOS.
+
+On Linux and macOS, `scripts/sunbird-linux.sh` and `scripts/sunbird-macos.sh` install Sunbird's own loader, not this fork's.
+
+## The Windows package
+
+Run `phoenix-inject.exe`. It finds Discord Phoenix, asks which one when there are several, and restarts it with Sunbird if it is open (`--discord <folder>` names one, `--no-runtime` starts it without Sunbird). Starting Discord any other way runs it unmodified. Plugins are in `plugins`: add one in Settings, Sunbird, from its `.wasm` file.
+
+A client mod is against Discord's Terms of Service, and an account can be limited or banned for it.
 
 ## Staying close to upstream
 
@@ -39,10 +54,12 @@ Requirements:
 
 The setup script puts `clang-cl` on `PATH` for the session. It also repairs `sunhook-sys/shadowhook`, a git symlink that Cargo writes as a text file unless `core.symlinks` is on, which makes the build fail with missing C sources. Run it once per session, and again after `Cargo.lock` moves `sunhook-sys`.
 
+`.\scripts\package-windows.ps1 -Out <folder>` builds the package above from a clean checkout. It also links the C runtime in, which a plain `cargo build` leaves to `VCRUNTIME140.dll`, and needs binaryen's `wasm-opt` for the plugins.
+
 Linux needs `clang`, and macOS needs Xcode's command line tools. Plain `cargo build --release -p phoenix-loader` works on both.
 
 ## CI
 
 [ci.yml](../.github/workflows/ci.yml) runs clippy with warnings denied, a build and the tests on Linux, Windows and macOS, plus `cargo audit` on both lockfiles. It does not cover what upstream's circus also checks: Android and iOS builds, the locators on pinned Discord builds, the plugins, and the live tests on a real client.
 
-`deploy-site.yml` and `discord.yml` publish Sunbird's site and upload to its Gerrit. They are disabled in this repository's Actions settings and left in the tree so merges stay clean.
+`deploy-site.yml` and `discord.yml` publish Sunbird's site and upload to its Gerrit. They start only by hand, on a schedule or from Sunbird's own infrastructure, and are left in the tree so merges stay clean. Keep both disabled in this repository's Actions settings.
