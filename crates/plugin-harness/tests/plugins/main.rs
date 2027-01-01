@@ -53,6 +53,7 @@ mod image_zoom;
 mod jump_to_top;
 mod magnet_links;
 mod member_count;
+mod memory_hog;
 mod message_latency;
 mod message_logger;
 mod message_tags;

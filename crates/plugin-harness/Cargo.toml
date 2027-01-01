@@ -20,6 +20,7 @@ serde_ignored   = { workspace = true }
 serde_json      = { workspace = true }
 
 [dev-dependencies]
+log                     = { workspace = true }
 phoenix-runtime-desktop = { workspace = true }
 
 # Run with `cargo test -p plugin-harness --test plugins`, since it needs built plugins and a Discord

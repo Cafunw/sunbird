@@ -24,7 +24,7 @@ Standing rules:
 
 1. Sign the loader, launcher and plugin index with an offline key, bound to version and file name, and check the signature before anything is written. CRC-32 stays as a check for damage only.
 2. Serve updates, `discord.json` and the plugin index from this fork's releases, and turn the updater back on.
-3. Give each WebAssembly plugin a memory limit, and show a plugin that hits it as failed.
+3. ~~Give each WebAssembly plugin a memory limit, and show a plugin that hits it as failed.~~ Done: 128 MiB.
 4. Settle the host code that stands in for paid or blocked access (audit, finding 6), and the phone code that opens the access gate (finding 5).
 5. Keep the debug shell out of release builds unless Developer Mode is on, and make its token from the OS's random source.
 

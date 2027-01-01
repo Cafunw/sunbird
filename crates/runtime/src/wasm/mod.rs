@@ -26,6 +26,7 @@ pub mod files;
 pub mod imports;
 mod ipc;
 pub mod json;
+mod memory;
 pub mod pages;
 pub mod picks;
 pub mod regex;
@@ -213,6 +214,7 @@ pub struct Guest {
    /// A fresh allocation per session. Taken before the stopping handler runs.
    secret_owner: Option<Arc<str>>,
    table:    ResourceTable,
+   memory:   memory::Memory,
    /// Gateway entries awaiting acknowledgement in this store only.
    applying: Vec<u64>,
    recording: Option<u64>,
@@ -935,6 +937,7 @@ impl Host {
          session:  Arc::downgrade(&session),
          secret_owner: Some(crate::secrets::owner(crate::update::Format::Wasm, &plugin.shared.name)),
          table:    ResourceTable::new(),
+         memory:   memory::Memory::default(),
          applying: Vec::new(),
          recording: None,
          holds:    BTreeMap::new(),

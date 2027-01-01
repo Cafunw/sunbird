@@ -439,12 +439,14 @@ fn ticks(budget: Duration) -> u64 {
    u64::try_from(budget.as_millis() / TICK.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// A store whose guest traps once it has used the CPU time [`arm`] allows.
+/// A store whose guest traps once it has used the CPU time [`arm`] allows or
+/// more than its [`Memory`](super::memory::Memory).
 /// Epoch ticks count wall time, so the deadline callback checks the thread's
 /// CPU time before trapping. A guest blocked in a host call, like a SQL query
 /// waiting on Discord's startup, isn't running.
 pub(crate) fn store(engine: &Engine, guest: Guest) -> Store<Guest> {
    let mut store = Store::new(engine, guest);
+   store.limiter(|guest| &mut guest.memory);
    store.epoch_deadline_callback(|state| {
       let guest = state.data();
       let left = thread_cpu()

@@ -48,6 +48,7 @@ members  = [
   "jump-to-top",
   "magnet-links",
   "member-count",
+  "memory-hog",
   "message-latency",
   "message-tags",
   "middle-click-autoscroll",
